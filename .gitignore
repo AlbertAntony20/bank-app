@@ -1,0 +1,52 @@
+# ---------- Build output ----------
+target/
+build/
+out/
+*.class
+
+# ---------- IDE ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+!.vscode/settings.json
+
+# ---------- Java / Maven ----------
+*.log
+hs_err_pid*
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Secrets (CRITICAL) ----------
+.env
+.env.*
+!.env.example
+*.local.properties
+application-secret.properties
+application-local.properties
+
+# ---------- Databases / dumps ----------
+*.db
+*.sqlite
+dump*.sql
+
+# ---------- Test artifacts ----------
+test-output/
+surefire-reports/
+failsafe-reports/
+
+# ---------- Scratch ----------
+tmp/
+scratch/
+*.bak
+*.swp
+*~
