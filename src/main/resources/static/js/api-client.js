@@ -1,3 +1,4 @@
+
 /* Phase 5 — typed API client with mock/http switch.
  *
  * @typedef {Object} Account
@@ -42,12 +43,23 @@
     }
   }
 
+  // Save mock database changes to sessionStorage.
+  function persistMockDb() {
+    if (
+      API_MODE === "mock" &&
+      typeof window.saveMockDb === "function"
+    ) {
+      window.saveMockDb();
+    }
+  }
+
   // Mock router
   function mockRequest(method, path, body, headers) {
     const [p, qs] = path.split("?");
     const q = new URLSearchParams(qs || "");
     const db = window.MOCK_DB;
     const m = method.toUpperCase();
+
     const findAcc = n =>
       db.accounts.find(a => a.accountNumber === n);
 
@@ -109,6 +121,7 @@
       return db.transactions.filter(t => t.accountNumber === num);
     }
 
+    // Deposit
     if (m === "POST" && p === "/transactions/deposit") {
       const acc = findAcc(body.accountNumber);
 
@@ -125,9 +138,13 @@
       acc.balance += body.amount;
 
       const tx = record(acc, "DEPOSIT", body.amount, "Deposit");
+
+      persistMockDb();
+
       return { account: acc, transaction: tx };
     }
 
+    // Withdrawal
     if (m === "POST" && p === "/transactions/withdraw") {
       const acc = findAcc(body.accountNumber);
 
@@ -160,9 +177,13 @@
       acc.balance -= body.amount;
 
       const tx = record(acc, "WITHDRAW", body.amount, "Withdrawal");
+
+      persistMockDb();
+
       return { account: acc, transaction: tx };
     }
 
+    // Transfer
     if (m === "POST" && p === "/transactions/transfer") {
       const key = headers && headers["Idempotency-Key"];
 
@@ -232,6 +253,8 @@
         `Transfer from ${from.accountNumber}`
       );
 
+      persistMockDb();
+
       const result = { from, to, txOut, txIn };
 
       if (key) {
@@ -241,6 +264,7 @@
       return result;
     }
 
+    // Savings interest
     if (m === "POST" && /^\/accounts\/[^/]+\/interest$/.test(p)) {
       const num = p.split("/")[2];
       const acc = findAcc(num);
@@ -273,9 +297,12 @@
         "Annual interest @ 4%"
       );
 
+      persistMockDb();
+
       return { account: acc, interest, transaction: tx };
     }
 
+    // High-value accounts
     if (m === "GET" && p === "/reports/high-value") {
       const t = parseFloat(q.get("threshold") || "0");
 
@@ -285,14 +312,17 @@
         .map(withCustomer);
     }
 
+    // Totals by account type
     if (m === "GET" && p === "/reports/totals-by-type") {
       return db.accounts.reduce((acc, a) => {
         acc[a.accountType] =
           (acc[a.accountType] || 0) + a.balance;
+
         return acc;
       }, {});
     }
 
+    // Deposits by account type
     if (m === "GET" && p === "/reports/deposits-by-type") {
       const out = {};
 
@@ -310,6 +340,7 @@
       return out;
     }
 
+    // Top transactions
     if (m === "GET" && p === "/reports/top-transactions") {
       const n = parseInt(q.get("n") || "5", 10);
 
@@ -326,6 +357,7 @@
     );
   }
 
+  // Amount validation
   function validateAmount(amount) {
     if (
       typeof amount !== "number" ||
@@ -350,6 +382,7 @@
     }
   }
 
+  // Record transaction
   function record(acc, type, amount, desc) {
     const tx = {
       id: window.MOCK_DB.nextTxId++,
@@ -362,9 +395,11 @@
     };
 
     window.MOCK_DB.transactions.push(tx);
+
     return tx;
   }
 
+  // Attach customer details to account
   function withCustomer(a) {
     const c = window.MOCK_DB.customers.find(
       x => x.id === a.customerId

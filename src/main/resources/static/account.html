@@ -1,10 +1,10 @@
-
+﻿
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Account · ACC1001 — OOP Bank</title>
+  <title>Account Â· ACC1001 â€” OOP Bank</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -20,7 +20,7 @@
         <a href="index.html">Logout</a>
       </nav>
       <details class="mobile-menu">
-        <summary aria-label="Menu">☰</summary>
+        <summary aria-label="Menu">â˜°</summary>
         <nav>
           <a href="dashboard.html">Dashboard</a>
           <a href="account.html">Accounts</a>
@@ -33,7 +33,7 @@
   </header>
 
   <main class="container">
-    <a href="dashboard.html" class="muted" style="font-size:13px;">← Back to dashboard</a>
+    <a href="dashboard.html" class="muted" style="font-size:13px;">â† Back to dashboard</a>
     <h1 class="page-title" id="account-title" style="margin-top:8px;">Account</h1>
 
     <section class="grid grid-3" style="margin-bottom:24px;">
@@ -44,21 +44,21 @@
 
       <div class="card">
         <div class="label">Owner</div>
-        <div class="value" id="account-owner" style="font-size:16px; font-weight:600;">—</div>
+        <div class="value" id="account-owner" style="font-size:16px; font-weight:600;">â€”</div>
         <div class="muted" id="account-email" style="font-size:13px;"></div>
       </div>
 
       <div class="card">
         <div class="label">Minimum balance</div>
-        <div class="value" id="account-min" style="font-size:16px; font-weight:600;">—</div>
+        <div class="value" id="account-min" style="font-size:16px; font-weight:600;">â€”</div>
         <div class="muted" style="font-size:13px;">Account conditions</div>
       </div>
     </section>
 
     <section class="row-gap-8" style="margin-bottom:20px;">
       <a class="btn" href="transfer.html">Transfer</a>
-      <a class="btn secondary" href="transfer.html">Deposit</a>
-      <a class="btn secondary" href="transfer.html">Withdraw</a>
+      <a class="btn secondary" href="transfer.html?type=deposit">Deposit</a>
+      <a class="btn secondary" href="transfer.html?type=withdraw">Withdraw</a>
       <a class="btn secondary" href="#">Apply interest</a>
     </section>
 
