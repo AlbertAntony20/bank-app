@@ -4,100 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard — OOP Bank</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/styles.css">
 </head>
 <body>
-  <header class="app-header">
-    <div class="container">
-      <div class="brand"><span class="brand-mark">O</span>OOP Bank</div>
+  <app-shell brand="OOP Bank" active-route="dashboard">
+    <main class="container">
+      <h1 class="page-title" id="greeting">Welcome</h1>
 
-      <nav class="nav-desktop">
-        <a href="dashboard.html">Dashboard</a>
-        <a href="account.html">Accounts</a>
-        <a href="transfer.html">Transfer</a>
-        <a href="reports.html">Reports</a>
-        <a href="index.html">Logout</a>
-      </nav>
+      <section class="grid grid-4" style="margin-bottom:24px;">
+        <kpi-card id="kpi-total" label="Total balance" currency loading></kpi-card>
+        <kpi-card id="kpi-accounts" label="Accounts" loading></kpi-card>
+        <kpi-card id="kpi-savings" label="Savings" currency loading></kpi-card>
+        <kpi-card id="kpi-current" label="Current" currency loading></kpi-card>
+      </section>
 
-      <details class="mobile-menu">
-        <summary aria-label="Menu">☰</summary>
-        <nav>
-          <a href="dashboard.html">Dashboard</a>
-          <a href="account.html">Accounts</a>
-          <a href="transfer.html">Transfer</a>
-          <a href="reports.html">Reports</a>
-          <a href="index.html">Logout</a>
-        </nav>
-      </details>
-    </div>
-  </header>
+      <section>
+        <h2 style="font-size:16px;">Your accounts</h2>
+        <accounts-table id="accounts" loading></accounts-table>
+      </section>
+    </main>
+  </app-shell>
 
-  <main class="container">
-    <h1 class="page-title">Welcome back, Alice</h1>
+  <modal-drawer id="create-drawer" title="Open new account" size="md">
+    <p class="muted" style="margin:0;">
+      Account opening flow is scheduled for Phase 7 (router guards + guarded
+      flows).
+    </p>
+  </modal-drawer>
 
-    <section class="grid grid-4" style="margin-bottom:24px;">
-      <div class="card">
-        <div class="label">Total balance</div>
-        <div class="value" id="kpi-total">$0.00</div>
-      </div>
-
-      <div class="card">
-        <div class="label">Accounts</div>
-        <div class="value" id="kpi-accounts">0</div>
-      </div>
-
-      <div class="card">
-        <div class="label">This month in</div>
-        <div class="value" style="color:var(--success);">+$3,200</div>
-      </div>
-
-      <div class="card">
-        <div class="label">This month out</div>
-        <div class="value" style="color:var(--danger);">−$1,450</div>
-      </div>
-    </section>
-
-    <section style="margin-bottom:24px;">
-      <h2 style="font-size:16px;">Quick actions</h2>
-      <div class="row-gap-8">
-        <a class="btn" href="transfer.html">Transfer</a>
-        <a class="btn secondary" href="transfer.html">Deposit</a>
-        <a class="btn secondary" href="transfer.html">Withdraw</a>
-        <a class="btn secondary" href="reports.html">Reports</a>
-      </div>
-    </section>
-
-    <section style="margin-bottom:24px;">
-      <h2 style="font-size:16px;">Your accounts</h2>
-      <div class="grid grid-3" id="accounts-grid"></div>
-    </section>
-
-    <section>
-      <h2 style="font-size:16px;">Recent activity</h2>
-
-      <div class="card" style="padding:0; overflow:hidden;">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Account</th>
-              <th>Type</th>
-              <th class="right">Amount</th>
-              <th class="right">Balance after</th>
-            </tr>
-          </thead>
-
-          <tbody id="recent-body"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
-
-  <script src="js/fixtures.js"></script>
-  <script src="js/forms.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/page-dashboard.js"></script>
+  <script type="module" src="js/page-dashboard.js"></script>
 </body>
 </html>

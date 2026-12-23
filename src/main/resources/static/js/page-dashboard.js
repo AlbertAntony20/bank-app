@@ -1,56 +1,73 @@
-(function () {
-  const kpiTotal = document.getElementById("kpi-total");
-  const kpiAccounts = document.getElementById("kpi-accounts");
-  const grid = document.getElementById("accounts-grid");
-  const recentBody = document.getElementById("recent-body");
 
-  api.accounts.list().then(async (accounts) => {
-    kpiTotal.textContent = ui.money(
-      accounts.reduce((s, a) => s + a.balance, 0)
-    );
+import api from "../api/bankApi.js";
+import { bootShell } from "./shell-boot.js";
+import "../components/AppShell/AppShell.js";
+import "../components/KpiCard/KpiCard.js";
+import "../components/AccountsTable/AccountsTable.js";
+import "../components/ModalDrawer/ModalDrawer.js";
 
-    kpiAccounts.textContent = accounts.length;
+bootShell();
 
-    grid.innerHTML = accounts.map(a => `
-      <div class="card">
-        <div class="label">${ui.badgeLabel(a.accountType)} · ${a.accountNumber}</div>
-        <div class="value">${ui.money(a.balance)}</div>
-        <div class="muted" style="font-size:13px; margin-top:8px;">
-          ${a.accountType === "SAVINGS"
-            ? "Interest 4% p.a."
-            : "Overdraft limit " + ui.money(a.overdraftLimit || 0)}
-        </div>
-        <a class="btn secondary"
-           href="account.html?account=${a.accountNumber}"
-           style="margin-top:12px;">View</a>
-      </div>`).join("");
+const customer = JSON.parse(localStorage.getItem("BANK_CUSTOMER") || "null");
 
-    const txs = (
-      await Promise.all(
-        accounts.map(a =>
-          api.accounts.transactions(a.accountNumber)
-        )
-      )
-    ).flat();
+document.getElementById("greeting").textContent =
+  customer ? `Welcome back, ${customer.name.split(" ")[0]}` : "Welcome";
 
-    const recent = txs
-      .sort((x, y) =>
-        new Date(y.createdAt) - new Date(x.createdAt)
-      )
-      .slice(0, 5);
+const table = document.getElementById("accounts");
+const drawer = document.getElementById("create-drawer");
 
-    recentBody.innerHTML = recent.map(t => `
-      <tr>
-        <td data-label="Date">${ui.formatDate(t.createdAt)}</td>
-        <td data-label="Account">${t.accountNumber}</td>
-        <td data-label="Type">
-          <span class="badge ${ui.badgeClass(t.type)}">${ui.badgeLabel(t.type)}</span>
-        </td>
-        <td data-label="Amount" class="right">${ui.isDebit(t.type) ? "−" : "+"}${ui.money(t.amount)}</td>
-        <td data-label="Balance after" class="right">${ui.money(t.balanceAfter)}</td>
-      </tr>`).join("");
-  }).catch(err => {
-    recentBody.innerHTML =
-      `<tr><td colspan="5" class="muted">Failed to load: ${forms.messageFor(err.code, err.message)}</td></tr>`;
-  });
-})();
+table.addEventListener("select-statement", (e) => {
+  location.href = `account.html?account=${e.detail.accountNumber}`;
+});
+
+table.addEventListener("open-create", () => {
+  drawer.open = true;
+});
+
+async function load() {
+  table.setAttribute("loading", "");
+
+  try {
+    const accounts = await api.accounts.list();
+
+    const total = accounts.reduce((s, a) => s + a.balance, 0);
+
+    const savings = accounts
+      .filter(a => a.accountType === "SAVINGS")
+      .reduce((s, a) => s + a.balance, 0);
+
+    document.getElementById("kpi-total").data = {
+      value: total,
+      loading: false
+    };
+
+    document.getElementById("kpi-accounts").data = {
+      value: accounts.length,
+      loading: false
+    };
+
+    document.getElementById("kpi-savings").data = {
+      value: savings,
+      loading: false
+    };
+
+    document.getElementById("kpi-current").data = {
+      value: total - savings,
+      loading: false
+    };
+
+    table.removeAttribute("loading");
+    table.accounts = accounts;
+
+  } catch (err) {
+    ["kpi-total", "kpi-accounts", "kpi-savings", "kpi-current"]
+      .forEach(id => {
+        document.getElementById(id).data = { loading: false };
+      });
+
+    table.removeAttribute("loading");
+    table.setAttribute("error", err.message || "Failed to load accounts.");
+  }
+}
+
+load();

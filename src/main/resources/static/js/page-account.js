@@ -1,57 +1,61 @@
-(function () {
-  const num = ui.query("account") || "ACC1001";
 
-  const title = document.getElementById("account-title");
-  const balEl = document.getElementById("account-balance");
-  const own = document.getElementById("account-owner");
-  const mail = document.getElementById("account-email");
-  const min = document.getElementById("account-min");
-  const body = document.getElementById("tx-body");
+import api from "../api/bankApi.js";
+import { bootShell } from "./shell-boot.js";
+import "../components/AppShell/AppShell.js";
+import "../components/KpiCard/KpiCard.js";
+import "../components/StatementLedger/StatementLedger.js";
 
-  Promise.all([
-    api.accounts.get(num),
-    api.accounts.transactions(num)
-  ]).then(([acc, txs]) => {
-    title.textContent =
-      `${ui.badgeLabel(acc.accountType)} · ${acc.accountNumber}`;
+bootShell();
 
-    balEl.textContent = ui.money(acc.balance);
-    own.textContent = acc.customerName;
-    mail.textContent =
-      `${acc.customerId} · ${acc.customerEmail}`;
+const num = new URLSearchParams(location.search).get("account") || "ACC1001";
+const ledger = document.getElementById("ledger");
+const minCard = document.getElementById("acc-min");
 
-    min.textContent = acc.accountType === "SAVINGS"
-      ? ui.money(1000)
-      : "Overdraft " + ui.money(acc.overdraftLimit || 0);
+async function load() {
+  try {
+    const [acc, txs] = await Promise.all([
+      api.accounts.get(num),
+      api.accounts.transactions(num),
+    ]);
 
-    render(txs);
+    document.getElementById("account-title").textContent =
+      `${acc.accountType === "SAVINGS" ? "Savings" : "Current"} · ${acc.accountNumber}`;
 
-    document.querySelectorAll("[data-filter]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const f = btn.dataset.filter;
-        render(
-          f === "ALL"
-            ? txs
-            : txs.filter(t => t.type === f)
-        );
-      });
-    });
-  }).catch(err => {
-    body.innerHTML =
-      `<tr><td colspan="5" class="muted">Failed: ${forms.messageFor(err.code, err.message)}</td></tr>`;
-  });
+    document.getElementById("acc-balance").data = {
+      value: acc.balance,
+      loading: false
+    };
 
-  function render(txs) {
-    body.innerHTML = txs.map(t => `
-      <tr>
-        <td data-label="Date">${ui.formatDate(t.createdAt)}</td>
-        <td data-label="Type">
-          <span class="badge ${ui.badgeClass(t.type)}">${ui.badgeLabel(t.type)}</span>
-        </td>
-        <td data-label="Description">${t.description || ""}</td>
-        <td data-label="Amount" class="right">${ui.isDebit(t.type) ? "−" : "+"}${ui.money(t.amount)}</td>
-        <td data-label="Balance after" class="right">${ui.money(t.balanceAfter)}</td>
-      </tr>`).join("")
-      || `<tr><td colspan="5" class="muted">No transactions.</td></tr>`;
+    document.getElementById("acc-owner").data = {
+      value: acc.customerName,
+      loading: false
+    };
+
+    if (acc.accountType === "SAVINGS") {
+      minCard.setAttribute("label", "Minimum balance");
+      minCard.data = {
+        value: 1000,
+        loading: false
+      };
+    } else {
+      minCard.setAttribute("label", "Overdraft limit");
+      minCard.data = {
+        value: acc.overdraftLimit || 0,
+        loading: false
+      };
+    }
+
+    ledger.transactions = txs;
+
+  } catch (err) {
+    document.getElementById("account-title").textContent = "Account not found";
+
+    document.getElementById("acc-balance").data = { loading: false };
+    document.getElementById("acc-owner").data = { loading: false };
+
+    minCard.data = { loading: false };
+    ledger.transactions = [];
   }
-})();
+}
+
+load();

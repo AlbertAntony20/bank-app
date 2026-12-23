@@ -1,93 +1,43 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reports — OOP Bank</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/styles.css">
 </head>
 <body>
-  <header class="app-header">
-    <div class="container">
-      <div class="brand"><span class="brand-mark">O</span>OOP Bank</div>
-      <nav class="nav-desktop">
-        <a href="dashboard.html">Dashboard</a>
-        <a href="account.html">Accounts</a>
-        <a href="transfer.html">Transfer</a>
-        <a href="reports.html">Reports</a>
-        <a href="index.html">Logout</a>
-      </nav>
-      <details class="mobile-menu">
-        <summary aria-label="Menu">☰</summary>
-        <nav>
-          <a href="dashboard.html">Dashboard</a>
-          <a href="account.html">Accounts</a>
-          <a href="transfer.html">Transfer</a>
-          <a href="reports.html">Reports</a>
-          <a href="index.html">Logout</a>
-        </nav>
-      </details>
-    </div>
-  </header>
+  <app-shell brand="OOP Bank" active-route="reports">
+    <main class="container">
+      <h1 class="page-title">Reports</h1>
 
-  <main class="container">
-    <h1 class="page-title">Reports</h1>
+      <report-toolbar id="toolbar" threshold="5000" top-n="3"></report-toolbar>
 
-    <section class="grid grid-2" style="margin-bottom:20px;">
-      <div class="card">
-        <h3>Balance by account type</h3>
-        <div class="bar-chart" id="bars-totals"></div>
-      </div>
-
-      <div class="card">
-        <h3>Total deposits by account type</h3>
-        <div class="bar-chart" id="bars-deposits"></div>
-      </div>
-    </section>
-
-    <section class="grid grid-2">
-      <div class="card" style="padding:0; overflow:hidden;">
-        <div class="card" style="border:0; box-shadow:none; border-bottom:1px solid var(--line); border-radius:0;">
-          <h3 style="margin:0;">High-value accounts (≥ $5,000)</h3>
+      <section class="grid grid-2" style="margin-bottom:20px;">
+        <div class="card">
+          <h3>Balance by account type</h3>
+          <div class="bar-chart" id="bars-totals"></div>
         </div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Account</th>
-              <th>Type</th>
-              <th>Owner</th>
-              <th class="right">Balance</th>
-            </tr>
-          </thead>
-          <tbody id="high-body"></tbody>
-        </table>
-      </div>
-
-      <div class="card" style="padding:0; overflow:hidden;">
-        <div class="card" style="border:0; box-shadow:none; border-bottom:1px solid var(--line); border-radius:0;">
-          <h3 style="margin:0;">Top 3 transactions</h3>
+        <div class="card">
+          <h3>Total deposits by account type</h3>
+          <div class="bar-chart" id="bars-deposits"></div>
         </div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Account</th>
-              <th>Type</th>
-              <th class="right">Amount</th>
-              <th>Date</th>
-            </tr>
-          </thead>
-          <tbody id="top-body"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+      </section>
 
-  <script src="js/fixtures.js"></script>
-  <script src="js/forms.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/page-reports.js"></script>
+      <section class="grid grid-2">
+        <div>
+          <h2 style="font-size:16px;">High-value accounts</h2>
+          <accounts-table id="high-value" no-create loading></accounts-table>
+        </div>
+        <div>
+          <h2 style="font-size:16px;">Top transactions</h2>
+          <statement-ledger id="top-tx" currency="$" highlight-top="0"></statement-ledger>
+        </div>
+      </section>
+    </main>
+  </app-shell>
+
+  <script type="module" src="js/page-reports.js"></script>
 </body>
 </html>
