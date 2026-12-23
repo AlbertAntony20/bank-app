@@ -1,20 +1,18 @@
+
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in — OOP Bank</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/styles.css">
 </head>
 <body>
   <div class="auth-shell">
     <section class="auth-brand">
       <h1>OOP Bank</h1>
-      <p>Secure, simple banking powered by Java OOP + MySQL.</p>
-      <p style="margin-top:32px; font-size:13px; opacity:.75;">
-        Phase 4 wireframe · responsive layout
-      </p>
+      <p>Secure, simple banking — Java OOP + MySQL.</p>
     </section>
 
     <section class="auth-form">
@@ -22,8 +20,7 @@
         <h2 style="margin-top:0;">Sign in</h2>
 
         <form class="form" id="login-form" novalidate>
-          <div id="form-error" class="banner"
-               role="status" aria-live="polite" hidden></div>
+          <div id="form-error" class="banner" role="status" aria-live="polite" hidden></div>
 
           <div class="field">
             <label for="email">Email</label>
@@ -41,20 +38,11 @@
           </div>
 
           <button class="btn block" type="submit">Sign in</button>
-
-          <p class="muted"
-             style="font-size:13px; margin:8px 0 0; text-align:center;">
-            New customer? <a href="#">Open an account</a>
-          </p>
         </form>
       </div>
     </section>
   </div>
 
-  <script src="js/fixtures.js"></script>
-  <script src="js/forms.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/page-login.js"></script>
+  <script type="module" src="js/page-login.js"></script>
 </body>
 </html>

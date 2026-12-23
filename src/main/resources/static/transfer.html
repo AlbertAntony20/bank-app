@@ -1,116 +1,32 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Transactions — OOP Bank</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="styles.css">
+  <title>Transfer — OOP Bank</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/styles.css">
 </head>
 <body>
-  <header class="app-header">
-    <div class="container">
-      <div class="brand"><span class="brand-mark">O</span>OOP Bank</div>
-      <nav class="nav-desktop">
-        <a href="dashboard.html">Dashboard</a>
-        <a href="account.html">Accounts</a>
-        <a href="transfer.html">Transfer</a>
-        <a href="reports.html">Reports</a>
-        <a href="index.html">Logout</a>
-      </nav>
-      <details class="mobile-menu">
-        <summary aria-label="Menu">☰</summary>
-        <nav>
-          <a href="dashboard.html">Dashboard</a>
-          <a href="account.html">Accounts</a>
-          <a href="transfer.html">Transfer</a>
-          <a href="reports.html">Reports</a>
-          <a href="index.html">Logout</a>
-        </nav>
-      </details>
-    </div>
-  </header>
-
-  <main class="container">
-    <h1 class="page-title" id="transaction-title">New transfer</h1>
-
-    <section class="grid grid-2">
-      <div class="card">
-        <form class="form" id="transfer-form" novalidate>
-          <div id="transfer-banner" class="banner"
-               role="status" aria-live="polite" hidden></div>
-
-          <div class="field">
-            <label for="transaction-type">Transaction type</label>
-            <select id="transaction-type" name="transactionType">
-              <option value="transfer">Transfer</option>
-              <option value="deposit">Deposit</option>
-              <option value="withdraw">Withdraw</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="from" id="from-label">From account</label>
-            <select id="from" name="from"></select>
-          </div>
-
-          <div class="field" id="to-field">
-            <label for="to">To account number</label>
-            <input id="to" name="to" type="text"
-                   placeholder="ACC1002">
-          </div>
-
-          <div class="field">
-            <label for="amount">Amount</label>
-            <input id="amount" name="amount" type="number"
-                   step="0.01" min="0.01" placeholder="0.00">
-            <span class="hint">Minimum balance rules apply for savings accounts.</span>
-          </div>
-
-          <div class="field" id="note-field">
-            <label for="note">Note (optional)</label>
-            <textarea id="note" name="note" rows="2"
-                      placeholder="Rent, groceries..."></textarea>
-          </div>
-
-          <button class="btn block" type="submit" id="submit-button">
-            Send transfer
-          </button>
-        </form>
-      </div>
-
-      <div class="card" style="align-self:start;">
-        <h3>Summary</h3>
-
-        <div class="field" style="gap:4px;">
-          <div class="label" id="sum-from-label">From</div>
-          <div id="sum-from">—</div>
+  <app-shell brand="OOP Bank" active-route="transfer">
+    <main class="container">
+      <h1 class="page-title">New transfer</h1>
+      <section class="grid grid-2">
+        <div class="card">
+          <transfer-form-card id="transfer"></transfer-form-card>
         </div>
-
-        <div class="field" style="gap:4px;" id="sum-to-field">
-          <div class="label">To</div>
-          <div id="sum-to">—</div>
+        <div class="card" style="align-self:start;">
+          <h3>Summary</h3>
+          <p class="muted" style="font-size:13px;">
+            A transfer is atomic: if the source account cannot cover the amount,
+            no money moves. Duplicate submissions are blocked by an idempotency key.
+          </p>
+          <pre id="last-transfer" class="muted" style="font-size:12px; white-space:pre-wrap;"></pre>
         </div>
+      </section>
+    </main>
+  </app-shell>
 
-        <div class="field" style="gap:4px;">
-          <div class="label">Amount</div>
-          <div id="sum-amount" style="font-size:20px; font-weight:700;">$0.00</div>
-        </div>
-
-        <p class="muted" id="transaction-description"
-           style="font-size:13px; margin-top:16px;">
-          A transfer is atomic: if the source account cannot cover the amount,
-          no money moves.
-        </p>
-      </div>
-    </section>
-  </main>
-
-  <script src="js/fixtures.js"></script>
-  <script src="js/forms.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/page-transfer.js"></script>
+  <script type="module" src="js/page-transfer.js"></script>
 </body>
 </html>

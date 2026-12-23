@@ -1,97 +1,30 @@
-﻿
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Account Â· ACC1001 â€” OOP Bank</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="styles.css">
+  <title>Account — OOP Bank</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/styles.css">
 </head>
 <body>
-  <header class="app-header">
-    <div class="container">
-      <div class="brand"><span class="brand-mark">O</span>OOP Bank</div>
-      <nav class="nav-desktop">
-        <a href="dashboard.html">Dashboard</a>
-        <a href="account.html">Accounts</a>
-        <a href="transfer.html">Transfer</a>
-        <a href="reports.html">Reports</a>
-        <a href="index.html">Logout</a>
-      </nav>
-      <details class="mobile-menu">
-        <summary aria-label="Menu">â˜°</summary>
-        <nav>
-          <a href="dashboard.html">Dashboard</a>
-          <a href="account.html">Accounts</a>
-          <a href="transfer.html">Transfer</a>
-          <a href="reports.html">Reports</a>
-          <a href="index.html">Logout</a>
-        </nav>
-      </details>
-    </div>
-  </header>
+  <app-shell brand="OOP Bank" active-route="account">
+    <main class="container">
+      <a href="dashboard.html" class="muted" style="font-size:13px;">← Back to dashboard</a>
+      <h1 class="page-title" id="account-title" style="margin-top:8px;">Account</h1>
 
-  <main class="container">
-    <a href="dashboard.html" class="muted" style="font-size:13px;">â† Back to dashboard</a>
-    <h1 class="page-title" id="account-title" style="margin-top:8px;">Account</h1>
+      <section class="grid grid-3" style="margin-bottom:24px;">
+        <kpi-card id="acc-balance" label="Current balance" currency loading></kpi-card>
+        <kpi-card id="acc-owner" label="Owner" loading></kpi-card>
+        <kpi-card id="acc-min" label="Minimum balance" currency loading></kpi-card>
+      </section>
 
-    <section class="grid grid-3" style="margin-bottom:24px;">
-      <div class="card">
-        <div class="label">Current balance</div>
-        <div class="value" id="account-balance">$0.00</div>
-      </div>
+      <section>
+        <statement-ledger id="ledger" currency="$" highlight-top="3"></statement-ledger>
+      </section>
+    </main>
+  </app-shell>
 
-      <div class="card">
-        <div class="label">Owner</div>
-        <div class="value" id="account-owner" style="font-size:16px; font-weight:600;">â€”</div>
-        <div class="muted" id="account-email" style="font-size:13px;"></div>
-      </div>
-
-      <div class="card">
-        <div class="label">Minimum balance</div>
-        <div class="value" id="account-min" style="font-size:16px; font-weight:600;">â€”</div>
-        <div class="muted" style="font-size:13px;">Account conditions</div>
-      </div>
-    </section>
-
-    <section class="row-gap-8" style="margin-bottom:20px;">
-      <a class="btn" href="transfer.html">Transfer</a>
-      <a class="btn secondary" href="transfer.html?type=deposit">Deposit</a>
-      <a class="btn secondary" href="transfer.html?type=withdraw">Withdraw</a>
-      <a class="btn secondary" href="#">Apply interest</a>
-    </section>
-
-    <section>
-      <div class="row-gap-8" style="margin-bottom:12px;">
-        <button class="btn secondary" type="button" data-filter="ALL">All</button>
-        <button class="btn secondary" type="button" data-filter="DEPOSIT">Deposits</button>
-        <button class="btn secondary" type="button" data-filter="WITHDRAW">Withdrawals</button>
-        <button class="btn secondary" type="button" data-filter="TRANSFER">Transfers</button>
-        <button class="btn secondary" type="button" data-filter="INTEREST">Interest</button>
-      </div>
-
-      <div class="card" style="padding:0; overflow:hidden;">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Description</th>
-              <th class="right">Amount</th>
-              <th class="right">Balance after</th>
-            </tr>
-          </thead>
-          <tbody id="tx-body"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
-
-  <script src="js/fixtures.js"></script>
-  <script src="js/forms.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/page-account.js"></script>
+  <script type="module" src="js/page-account.js"></script>
 </body>
 </html>

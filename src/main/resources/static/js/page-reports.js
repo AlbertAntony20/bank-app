@@ -1,62 +1,59 @@
-(function () {
-  const barsT = document.getElementById("bars-totals");
-  const barsD = document.getElementById("bars-deposits");
-  const highB = document.getElementById("high-body");
-  const topB = document.getElementById("top-body");
 
-  function renderBars(container, data) {
-    const max = Math.max(...Object.values(data), 1);
+import api from "../api/bankApi.js";
+import ui from "./ui.js";
+import { bootShell } from "./shell-boot.js";
+import "../components/AppShell/AppShell.js";
+import "../components/ReportToolbar/ReportToolbar.js";
+import "../components/AccountsTable/AccountsTable.js";
+import "../components/StatementLedger/StatementLedger.js";
 
-    container.innerHTML = Object.entries(data).map(([type, v]) => {
-      const pct = Math.round((v / max) * 100);
+bootShell();
 
-      return `
-        <div class="bar-row">
-          <div>${ui.badgeLabel(type)}</div>
-          <div class="bar-track">
-            <div class="bar-fill ${type === "CURRENT" ? "alt" : ""}"
-                 style="width:${pct}%"></div>
-          </div>
-          <div class="right">${ui.money(v)}</div>
-        </div>`;
-    }).join("");
+const toolbar = document.getElementById("toolbar");
+const highTbl = document.getElementById("high-value");
+const topLedg = document.getElementById("top-tx");
+
+highTbl.addEventListener("select-statement", (e) =>
+  location.href = `account.html?account=${e.detail.accountNumber}`);
+
+function renderBars(el, data) {
+  const max = Math.max(...Object.values(data), 1);
+
+  el.innerHTML = Object.entries(data).map(([type, v]) => `
+    <div class="bar-row">
+      <div>${type === "SAVINGS" ? "Savings" : "Current"}</div>
+      <div class="bar-track">
+        <div class="bar-fill ${type === "CURRENT" ? "alt" : ""}"
+             style="width:${Math.round(v / max * 100)}%"></div>
+      </div>
+      <div class="right">${ui.money(v)}</div>
+    </div>`).join("");
+}
+
+async function loadReports({ threshold = 5000, topN = 3 } = {}) {
+  highTbl.setAttribute("loading", "");
+
+  try {
+    const [totals, deposits, high, top] = await Promise.all([
+      api.reports.totalsByType(),
+      api.reports.depositsByType(),
+      api.reports.highValue(threshold),
+      api.reports.topTransactions(topN),
+    ]);
+
+    renderBars(document.getElementById("bars-totals"), totals);
+    renderBars(document.getElementById("bars-deposits"), deposits);
+
+    highTbl.removeAttribute("loading");
+    highTbl.accounts = high;
+    topLedg.transactions = top;
+
+  } catch (err) {
+    highTbl.removeAttribute("loading");
+    highTbl.setAttribute("error", err.message || "Failed to load reports.");
   }
+}
 
-  Promise.all([
-    api.reports.totalsByType(),
-    api.reports.depositsByType(),
-    api.reports.highValue(5000),
-    api.reports.topTransactions(3)
-  ]).then(([totals, deposits, high, top]) => {
-    renderBars(barsT, totals);
-    renderBars(barsD, deposits);
+toolbar.addEventListener("change", (e) => loadReports(e.detail));
 
-    highB.innerHTML = high.map(a => `
-      <tr>
-        <td data-label="Account">${a.accountNumber}</td>
-        <td data-label="Type">
-          <span class="badge ${a.accountType === "SAVINGS" ? "success" : "info"}">
-            ${ui.badgeLabel(a.accountType)}
-          </span>
-        </td>
-        <td data-label="Owner">${a.customerName}</td>
-        <td data-label="Balance" class="right">${ui.money(a.balance)}</td>
-      </tr>`).join("");
-
-    topB.innerHTML = top.map(t => `
-      <tr>
-        <td data-label="Account">${t.accountNumber}</td>
-        <td data-label="Type">
-          <span class="badge ${ui.badgeClass(t.type)}">
-            ${ui.badgeLabel(t.type)}
-          </span>
-        </td>
-        <td data-label="Amount" class="right">${ui.money(t.amount)}</td>
-        <td data-label="Date">${ui.formatDate(t.createdAt)}</td>
-      </tr>`).join("");
-
-  }).catch(err => {
-    highB.innerHTML =
-      `<tr><td colspan="4" class="muted">Failed: ${forms.messageFor(err.code, err.message)}</td></tr>`;
-  });
-})();
+loadReports();
