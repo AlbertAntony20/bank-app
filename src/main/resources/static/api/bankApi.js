@@ -1,4 +1,3 @@
-
 import MOCK_DB, { saveMockDb } from "../js/fixtures.js";
 
 const API_MODE = new URLSearchParams(location.search).get("mode")
@@ -102,6 +101,67 @@ function mockRequest(method, path, body, headers) {
 
   if (m === "GET" && p === "/accounts") {
     return MOCK_DB.accounts.map(withCustomer);
+  }
+
+  // Create account
+  if (m === "POST" && p === "/accounts") {
+    const {
+      customer,
+      accountType,
+      initialDeposit,
+      overdraftLimit
+    } = body;
+
+    if (!customer?.id || !customer?.name || !customer?.email) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Customer details required",
+        "customer",
+        400
+      );
+    }
+
+    if (accountType === "SAVINGS" && initialDeposit < 1000) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Savings account requires minimum initial deposit of 1000",
+        "initialDeposit",
+        400
+      );
+    }
+
+    let cust = MOCK_DB.customers.find(
+      item => item.id === customer.id
+    );
+
+    if (!cust) {
+      cust = { ...customer, role: "CUSTOMER" };
+      MOCK_DB.customers.push(cust);
+    }
+
+    const newAcc = {
+      accountNumber: "ACC" + (1000 + MOCK_DB.accounts.length + 1),
+      customerId: cust.id,
+      accountType,
+      balance: initialDeposit,
+      overdraftLimit: accountType === "CURRENT"
+        ? (overdraftLimit || 0)
+        : null,
+      createdAt: new Date().toISOString()
+    };
+
+    MOCK_DB.accounts.push(newAcc);
+
+    record(
+      newAcc,
+      "DEPOSIT",
+      initialDeposit,
+      "Initial deposit"
+    );
+
+    saveMockDb();
+
+    return withCustomer(newAcc);
   }
 
   if (m === "GET" && /^\/accounts\/[^/]+$/.test(p)) {
@@ -485,6 +545,9 @@ const api = {
         "GET",
         `/accounts/${encodeURIComponent(number)}/transactions`
       ),
+
+    create: payload =>
+      request("POST", "/accounts", payload),
 
     applyInterest: number =>
       request(
