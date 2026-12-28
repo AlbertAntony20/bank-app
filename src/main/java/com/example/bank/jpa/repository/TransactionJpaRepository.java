@@ -1,0 +1,23 @@
+package com.example.bank.jpa.repository;
+
+import java.util.List;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import com.example.bank.jpa.entity.TransactionEntity;
+
+public interface TransactionJpaRepository
+        extends JpaRepository<TransactionEntity, Long> {
+
+    long countByAccount_AccountNumber(String accountNumber);
+
+    @Query("""
+            SELECT t
+            FROM TransactionEntity t
+            JOIN FETCH t.account
+            ORDER BY t.amount DESC, t.id ASC
+            """)
+    List<TransactionEntity> findTopTransactions(Pageable pageable);
+}
