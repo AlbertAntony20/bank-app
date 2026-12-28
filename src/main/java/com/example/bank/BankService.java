@@ -8,23 +8,40 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import com.example.bank.service.JpaBankingService;
 
 @Service
 public class BankService {
 
     private final AccountRepository repository;
+    private final JpaBankingService jpaBankingService;
 
+    // Standalone console application constructor
     public BankService(AccountRepository repository) {
+        this(repository, null);
+    }
+
+    // Spring Boot constructor
+    @Autowired
+    public BankService(
+            AccountRepository repository,
+            ObjectProvider<JpaBankingService> jpaBankingServiceProvider) {
+
         this.repository = repository;
+        this.jpaBankingService =
+                jpaBankingServiceProvider.getIfAvailable();
     }
 
     // ---------- Account opening ----------
 
     public Account openSavingsAccount(Customer customer, double initialDeposit) {
-        Account a = new SavingsAccount(customer, initialDeposit);
-        repository.save(a);
-        return a;
+        Account account = new SavingsAccount(customer, initialDeposit);
+        repository.save(account);
+        return account;
     }
 
     public Account openCurrentAccount(
@@ -32,36 +49,54 @@ public class BankService {
             double initialDeposit,
             double overdraftLimit) {
 
-        Account a = new CurrentAccount(customer, initialDeposit, overdraftLimit);
-        repository.save(a);
-        return a;
+        Account account = new CurrentAccount(
+                customer, initialDeposit, overdraftLimit);
+
+        repository.save(account);
+        return account;
     }
 
     // ---------- Operations ----------
 
     public Account getAccount(String accountNumber)
             throws AccountNotFoundException {
+
         return repository.findByNumber(accountNumber);
     }
 
     public void deposit(String accountNumber, double amount)
             throws AccountNotFoundException {
 
-        Account a = repository.findByNumber(accountNumber);
-        a.deposit(amount);
-        repository.save(a);
+        if (jpaBankingService != null) {
+            jpaBankingService.deposit(accountNumber, amount);
+            return;
+        }
+
+        Account account = repository.findByNumber(accountNumber);
+        account.deposit(amount);
+        repository.save(account);
     }
 
     public void withdraw(String accountNumber, double amount)
             throws AccountNotFoundException, InsufficientFundsException {
 
-        Account a = repository.findByNumber(accountNumber);
-        a.withdraw(amount);
-        repository.save(a);
+        if (jpaBankingService != null) {
+            jpaBankingService.withdraw(accountNumber, amount);
+            return;
+        }
+
+        Account account = repository.findByNumber(accountNumber);
+        account.withdraw(amount);
+        repository.save(account);
     }
 
     public void transfer(String fromAcc, String toAcc, double amount)
             throws AccountNotFoundException, InsufficientFundsException {
+
+        if (jpaBankingService != null) {
+            jpaBankingService.transfer(fromAcc, toAcc, amount);
+            return;
+        }
 
         Account from = repository.findByNumber(fromAcc);
         Account to = repository.findByNumber(toAcc);
@@ -69,12 +104,12 @@ public class BankService {
         from.withdraw(amount);
         to.deposit(amount);
 
-        from.addTransaction(
+        from.recordTransfer(
                 TransactionType.TRANSFER_OUT,
                 amount,
                 "Transfer to " + toAcc);
 
-        to.addTransaction(
+        to.recordTransfer(
                 TransactionType.TRANSFER_IN,
                 amount,
                 "Transfer from " + fromAcc);
@@ -85,11 +120,13 @@ public class BankService {
 
     public double checkBalance(String accountNumber)
             throws AccountNotFoundException {
+
         return repository.findByNumber(accountNumber).getBalance();
     }
 
     public List<Transaction> getStatement(String accountNumber)
             throws AccountNotFoundException {
+
         return repository.findByNumber(accountNumber).getTransactions();
     }
 
@@ -104,25 +141,24 @@ public class BankService {
     public void applyInterest(String accountNumber)
             throws AccountNotFoundException {
 
-        Account a = repository.findByNumber(accountNumber);
+        Account account = repository.findByNumber(accountNumber);
 
-        if (a instanceof SavingsAccount sa) {
-            sa.applyInterest();
-            repository.save(a);
+        if (account instanceof SavingsAccount savingsAccount) {
+            savingsAccount.applyInterest();
+            repository.save(account);
         } else {
             throw new IllegalArgumentException(
                     "Interest applies only to savings accounts");
         }
     }
 
-    // =====================================================================
-    // Phase 2 — Reporting (Streams & Collectors)
-    // =====================================================================
+    // ---------- Reporting ----------
 
     public List<Account> getHighValueAccounts(double threshold) {
         return repository.findAll().stream()
-                .filter(a -> a.getBalance() >= threshold)
-                .sorted(Comparator.comparingDouble(Account::getBalance).reversed())
+                .filter(account -> account.getBalance() >= threshold)
+                .sorted(Comparator.comparingDouble(
+                        Account::getBalance).reversed())
                 .toList();
     }
 
@@ -139,16 +175,24 @@ public class BankService {
                 .collect(Collectors.groupingBy(
                         Account::getType,
                         Collectors.flatMapping(
-                                a -> a.getTransactions().stream()
-                                        .filter(t -> t.getType()
-                                                == TransactionType.DEPOSIT),
-                                Collectors.summingDouble(Transaction::getAmount))));
+                                account -> account.getTransactions().stream()
+                                        .filter(transaction ->
+                                                transaction.getType()
+                                                        == TransactionType.DEPOSIT),
+                                Collectors.summingDouble(
+                                        Transaction::getAmount))));
     }
 
     public List<Transaction> getTopTransactions(int n) {
+
+        if (jpaBankingService != null) {
+            return jpaBankingService.getTopTransactions(n);
+        }
+
         return repository.findAll().stream()
-                .flatMap(a -> a.getTransactions().stream())
-                .sorted(Comparator.comparingDouble(Transaction::getAmount).reversed())
+                .flatMap(account -> account.getTransactions().stream())
+                .sorted(Comparator.comparingDouble(
+                        Transaction::getAmount).reversed())
                 .limit(n)
                 .toList();
     }
@@ -165,15 +209,16 @@ public class BankService {
 
     public List<Account> getAccountsSortedByBalance() {
         return repository.findAll().stream()
-                .sorted(Comparator.comparingDouble(Account::getBalance).reversed())
+                .sorted(Comparator.comparingDouble(
+                        Account::getBalance).reversed())
                 .toList();
     }
 
     public Map<String, Double> getCustomerTotalBalance() {
         return repository.findAll().stream()
                 .collect(Collectors.groupingBy(
-                        a -> a.getCustomer().getId() + " - "
-                                + a.getCustomer().getName(),
+                        account -> account.getCustomer().getId()
+                                + " - " + account.getCustomer().getName(),
                         Collectors.summingDouble(Account::getBalance)));
     }
 
@@ -181,10 +226,10 @@ public class BankService {
         return getCustomerTotalBalance().entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
                 .limit(n)
-                .map(e -> String.format(
+                .map(entry -> String.format(
                         "%-30s : %10.2f",
-                        e.getKey(),
-                        e.getValue()))
+                        entry.getKey(),
+                        entry.getValue()))
                 .toList();
     }
 }
