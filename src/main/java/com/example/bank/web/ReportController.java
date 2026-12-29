@@ -1,4 +1,3 @@
-
 package com.example.bank.web;
 
 import java.util.List;
@@ -7,10 +6,15 @@ import java.util.Map;
 import com.example.bank.Account;
 import com.example.bank.BankService;
 import com.example.bank.Transaction;
+import com.example.bank.service.JpaBankingService;
 
 import com.example.bank.web.dto.AccountDto;
+import com.example.bank.web.dto.PageResponse;
 import com.example.bank.web.dto.TransactionDto;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,18 +25,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportController {
 
     private final BankService bankService;
+    private final JpaBankingService jpaBankingService;
 
-    public ReportController(BankService bankService) {
+    public ReportController(
+            BankService bankService,
+            JpaBankingService jpaBankingService) {
+
         this.bankService = bankService;
+        this.jpaBankingService = jpaBankingService;
     }
 
     @GetMapping("/high-value")
-    public List<AccountDto> getHighValueAccounts(
-            @RequestParam(defaultValue = "0") double threshold) {
+    public PageResponse<AccountDto> getHighValueAccounts(
+            @RequestParam(defaultValue = "0") double threshold,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size) {
 
-        return bankService.getHighValueAccounts(threshold).stream()
-                .map(AccountDto::from)
-                .toList();
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "balance"));
+
+        return PageResponse.from(
+                jpaBankingService.getHighValuePaged(threshold, pageable),
+                AccountDto::fromEntity);
     }
 
     @GetMapping("/totals-by-type")
@@ -54,17 +70,32 @@ public class ReportController {
     }
 
     @GetMapping("/top-transactions")
-    public List<TransactionDto> getTopTransactions(
-            @RequestParam(defaultValue = "5") int n) {
+    public Object getTopTransactions(
+            @RequestParam(required = false) Integer n,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size) {
 
-        List<Transaction> transactions =
-                bankService.getTopTransactions(n);
+        // Backward compatibility: ?n=3 returns a flat array.
+        if (n != null) {
+            List<Transaction> transactions =
+                    bankService.getTopTransactions(n);
 
-        return java.util.stream.IntStream.range(0, transactions.size())
-                .mapToObj(index -> TransactionDto.from(
-                        transactions.get(index),
-                        index + 1))
-                .toList();
+            return java.util.stream.IntStream.range(
+                            0, transactions.size())
+                    .mapToObj(index -> TransactionDto.from(
+                            transactions.get(index),
+                            index + 1))
+                    .toList();
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "amount"));
+
+        return PageResponse.from(
+                jpaBankingService.getTopTransactionsPage(pageable),
+                TransactionDto::fromEntity);
     }
 
     @GetMapping("/top-customers")
