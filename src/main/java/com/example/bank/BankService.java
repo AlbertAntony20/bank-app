@@ -94,7 +94,7 @@ public class BankService {
             throws AccountNotFoundException, InsufficientFundsException {
 
         if (jpaBankingService != null) {
-            jpaBankingService.transfer(fromAcc, toAcc, amount);
+            jpaBankingService.transfer(fromAcc, toAcc, amount, null);
             return;
         }
 

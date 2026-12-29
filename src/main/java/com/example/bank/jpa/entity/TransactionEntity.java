@@ -1,3 +1,4 @@
+
 package com.example.bank.jpa.entity;
 
 import java.math.BigDecimal;
@@ -18,6 +19,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+
 @Entity
 @Table(name = "`transaction`")
 public class TransactionEntity {
@@ -28,6 +32,7 @@ public class TransactionEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "account_number", nullable = false)
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private AccountEntity account;
 
     @Enumerated(EnumType.STRING)

@@ -2,135 +2,230 @@
 package com.example.bank.web;
 
 import java.util.List;
-import java.util.Map;
+import java.util.stream.IntStream;
 
 import com.example.bank.Account;
 import com.example.bank.AccountNotFoundException;
-import com.example.bank.AccountType;
 import com.example.bank.BankService;
 import com.example.bank.Customer;
-import com.example.bank.Transaction;
-
+import com.example.bank.jpa.entity.AccountEntity;
+import com.example.bank.jpa.entity.TransactionEntity;
+import com.example.bank.jpa.mapper.BankMapper;
+import com.example.bank.service.JpaBankingService;
 import com.example.bank.web.dto.AccountDto;
 import com.example.bank.web.dto.OpenAccountRequest;
+import com.example.bank.web.dto.PageResponse;
+import com.example.bank.web.dto.PatchAccountRequest;
 import com.example.bank.web.dto.TransactionDto;
 
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
 
-    private final BankService bankService;
+    private final BankService service;
+    private final JpaBankingService jpa;
+    private final BankMapper mapper;
 
-    public AccountController(BankService bankService) {
-        this.bankService = bankService;
+    public AccountController(
+            BankService service,
+            ObjectProvider<JpaBankingService> jpaProvider,
+            BankMapper mapper) {
+
+        this.service = service;
+        this.jpa = jpaProvider.getIfAvailable();
+        this.mapper = mapper;
     }
+
+    // LIST - PAGED AND FILTERED
 
     @GetMapping
-    public List<AccountDto> getAllAccounts() {
-        return bankService.getAllAccounts().stream()
-                .map(AccountDto::from)
-                .toList();
+    public PageResponse<AccountDto> list(
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String customerId,
+            @RequestParam(required = false) Double minBalance,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "accountNumber,asc") String sort) {
+
+        if (jpa == null) {
+            List<AccountDto> all = service.getAllAccounts()
+                    .stream()
+                    .map(AccountDto::from)
+                    .toList();
+
+            return new PageResponse<>(
+                    all, 0, all.size(), all.size(),
+                    all.isEmpty() ? 0 : 1, true, true);
+        }
+
+        Pageable pageable = PageRequest.of(
+                Math.max(0, page),
+                Math.min(Math.max(1, size), 100),
+                parseSort(sort));
+
+        Page<AccountEntity> result = jpa.findAccountsPaged(
+                type,
+                customerId,
+                minBalance,
+                search,
+                pageable);
+
+        return PageResponse.from(result, AccountDto::fromEntity);
     }
+
+    // GET ONE ACCOUNT
 
     @GetMapping("/{number}")
-    public AccountDto getAccount(@PathVariable String number)
+    public AccountDto get(@PathVariable String number)
             throws AccountNotFoundException {
 
-        return AccountDto.from(bankService.getAccount(number));
+        if (jpa != null) {
+            return AccountDto.fromEntity(
+                    jpa.getAccountEntity(number));
+        }
+
+        return AccountDto.from(service.getAccount(number));
     }
+
+    // PAGED ACCOUNT STATEMENT
 
     @GetMapping("/{number}/transactions")
-    public List<TransactionDto> getTransactions(
-            @PathVariable String number)
+    public PageResponse<TransactionDto> transactions(
+            @PathVariable String number,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size)
             throws AccountNotFoundException {
 
-        List<Transaction> transactions =
-                bankService.getStatement(number);
+        if (jpa == null) {
+            List<com.example.bank.Transaction> transactions =
+                    service.getStatement(number);
 
-        return transactions.stream()
-                .map(transaction -> TransactionDto.from(
-                        transaction,
-                        transactions.indexOf(transaction) + 1))
-                .toList();
+            List<TransactionDto> all = IntStream.range(0, transactions.size())
+                    .mapToObj(index -> TransactionDto.from(
+                            transactions.get(index),
+                            index + 1L))
+                    .toList();
+
+            return new PageResponse<>(
+                    all, 0, all.size(), all.size(),
+                    all.isEmpty() ? 0 : 1, true, true);
+        }
+
+        Pageable pageable = PageRequest.of(
+                Math.max(0, page),
+                Math.min(Math.max(1, size), 100),
+                Sort.by(Sort.Direction.ASC, "id"));
+
+        Page<TransactionEntity> result =
+                jpa.getStatementPage(number, pageable);
+
+        return PageResponse.from(result, TransactionDto::fromEntity);
     }
 
+    // CREATE ACCOUNT
+
     @PostMapping
-    public AccountDto openAccount(
-            @Valid @RequestBody OpenAccountRequest request) {
+    public ResponseEntity<AccountDto> open(
+            @Valid @RequestBody OpenAccountRequest request)
+            throws AccountNotFoundException {
 
         Customer customer = new Customer(
                 request.customer().id(),
                 request.customer().name(),
                 request.customer().email());
 
-        AccountType accountType;
-
-        try {
-            accountType = AccountType.valueOf(
-                    request.accountType().trim().toUpperCase());
-        } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid account type. Use SAVINGS or CURRENT.");
+        if (jpa == null) {
+            throw new IllegalStateException(
+                    "Account creation requires bank.repository=jpa");
         }
 
-        Account account;
+        Account account = jpa.openAccount(
+                customer,
+                request.accountType(),
+                request.initialDeposit(),
+                request.overdraftLimit());
 
-        switch (accountType) {
-            case SAVINGS -> account = bankService.openSavingsAccount(
-                    customer,
-                    request.initialDeposit());
+        AccountEntity savedAccount =
+                jpa.getAccountEntity(account.getAccountNumber());
 
-            case CURRENT -> account = bankService.openCurrentAccount(
-                    customer,
-                    request.initialDeposit(),
-                    request.overdraftLimit() == null
-                            ? 0.0
-                            : request.overdraftLimit());
-            
-            default -> throw new IllegalArgumentException(
-                    "Unsupported account type");
-        }
-
-        return AccountDto.from(account);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(AccountDto.fromEntity(savedAccount));
     }
 
-    @PostMapping("/{number}/interest")
-    public Map<String, Object> applyInterest(
-            @PathVariable String number)
+    // PATCH ACCOUNT
+
+    @PatchMapping("/{number}")
+    public AccountDto patch(
+            @PathVariable String number,
+            @RequestBody PatchAccountRequest request)
             throws AccountNotFoundException {
 
-        Account account = bankService.getAccount(number);
-        double previousBalance = account.getBalance();
+        if (jpa == null) {
+            throw new IllegalStateException(
+                    "PATCH requires bank.repository=jpa");
+        }
 
-        bankService.applyInterest(number);
+        jpa.patchAccount(number, request.overdraftLimit());
 
-        Account updatedAccount = bankService.getAccount(number);
+        return AccountDto.fromEntity(
+                jpa.getAccountEntity(number));
+    }
 
-        List<Transaction> transactions =
-                updatedAccount.getTransactions();
+    // DELETE ACCOUNT
 
-        Transaction interestTransaction =
-                transactions.get(transactions.size() - 1);
+    @DeleteMapping("/{number}")
+    public ResponseEntity<Void> delete(@PathVariable String number)
+            throws AccountNotFoundException {
 
-        double interest = updatedAccount.getBalance() - previousBalance;
+        if (jpa == null) {
+            throw new IllegalStateException(
+                    "DELETE requires bank.repository=jpa");
+        }
 
-        return Map.of(
-                "account", AccountDto.from(updatedAccount),
-                "interest", interest,
-                "transaction", TransactionDto.from(
-                        interestTransaction,
-                        transactions.size()));
+        jpa.deleteAccount(number);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // APPLY INTEREST
+
+    @PostMapping("/{number}/interest")
+    public AccountDto applyInterest(@PathVariable String number)
+            throws AccountNotFoundException {
+
+        service.applyInterest(number);
+
+        return AccountDto.from(service.getAccount(number));
+    }
+
+    // SORT PARSER
+
+    private static Sort parseSort(String value) {
+
+        if (value == null || value.isBlank()) {
+            return Sort.by(Sort.Direction.ASC, "accountNumber");
+        }
+
+        String[] parts = value.split(",");
+
+        if (parts.length == 2) {
+            return Sort.by(
+                    Sort.Direction.fromString(parts[1].trim()),
+                    parts[0].trim());
+        }
+
+        return Sort.by(Sort.Direction.ASC, parts[0].trim());
     }
 }

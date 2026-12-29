@@ -1,11 +1,45 @@
+
 import MOCK_DB, { saveMockDb } from "../js/fixtures.js";
 
-const API_MODE = new URLSearchParams(location.search).get("mode")
-  || localStorage.getItem("API_MODE")
-  || "mock";
+const API_MODE =
+  new URLSearchParams(location.search).get("mode") ||
+  localStorage.getItem("API_MODE") ||
+  "mock";
 
 const API_BASE = "/api";
 const idempotencyCache = new Map();
+
+/**
+ * Supports legacy arrays and paginated PageResponse objects.
+ */
+function listItems(data) {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.content)) return data.content;
+  return [];
+}
+
+/**
+ * Creates a PageResponse-compatible object for mock mode.
+ */
+function pageResponse(items, page = 0, size = 20) {
+  const safePage = Math.max(0, Number(page) || 0);
+  const safeSize = Math.max(1, Number(size) || 20);
+  const totalElements = items.length;
+  const totalPages = Math.ceil(totalElements / safeSize);
+
+  return {
+    content: items.slice(
+      safePage * safeSize,
+      (safePage + 1) * safeSize
+    ),
+    page: safePage,
+    size: safeSize,
+    totalElements,
+    totalPages,
+    first: safePage === 0,
+    last: safePage >= totalPages - 1
+  };
+}
 
 export class ApiError extends Error {
   constructor(code, message, field = null, status = 0) {
@@ -18,7 +52,11 @@ export class ApiError extends Error {
 }
 
 function validateAmount(amount) {
-  if (typeof amount !== "number" || !isFinite(amount) || amount <= 0) {
+  if (
+    typeof amount !== "number" ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
     throw new ApiError(
       "INVALID_AMOUNT",
       "Amount must be positive",
@@ -59,9 +97,112 @@ function withCustomer(account) {
 
   return {
     ...account,
+    version: account.version ?? 0,
     customerName: customer ? customer.name : "?",
     customerEmail: customer ? customer.email : "?"
   };
+}
+
+function accountNotFound(number) {
+  return new ApiError(
+    "ACCOUNT_NOT_FOUND",
+    `Account not found: ${number}`,
+    "accountNumber",
+    404
+  );
+}
+
+function findAccount(number) {
+  return MOCK_DB.accounts.find(
+    account => account.accountNumber === number
+  );
+}
+
+function filterAccounts(accounts, query) {
+  let result = [...accounts];
+
+  const type = query.get("type");
+  const customerId = query.get("customerId");
+  const minBalance = query.get("minBalance");
+  const search = query.get("search");
+  const sort = query.get("sort");
+
+  if (type) {
+    result = result.filter(
+      account => account.accountType === type.toUpperCase()
+    );
+  }
+
+  if (customerId) {
+    result = result.filter(
+      account => account.customerId === customerId
+    );
+  }
+
+  if (minBalance !== null && minBalance !== "") {
+    const minimum = Number(minBalance);
+
+    if (!Number.isFinite(minimum)) {
+      throw new ApiError(
+        "INVALID_PARAM",
+        "Invalid value for parameter: minBalance",
+        "minBalance",
+        400
+      );
+    }
+
+    result = result.filter(
+      account => account.balance >= minimum
+    );
+  }
+
+  if (search) {
+    const term = search.toLowerCase();
+
+    result = result.filter(account => {
+      const customer = MOCK_DB.customers.find(
+        item => item.id === account.customerId
+      );
+
+      return (
+        account.accountNumber.toLowerCase().includes(term) ||
+        account.customerId.toLowerCase().includes(term) ||
+        (customer?.name || "").toLowerCase().includes(term) ||
+        (customer?.email || "").toLowerCase().includes(term)
+      );
+    });
+  }
+
+  if (sort) {
+    const [field, direction = "asc"] = sort.split(",");
+    const allowedFields = [
+      "accountNumber",
+      "balance",
+      "createdAt"
+    ];
+
+    if (!allowedFields.includes(field)) {
+      throw new ApiError(
+        "INVALID_PARAM",
+        `Invalid sort field: ${field}`,
+        "sort",
+        400
+      );
+    }
+
+    const multiplier = direction.toLowerCase() === "desc" ? -1 : 1;
+
+    result.sort((a, b) => {
+      const first = a[field];
+      const second = b[field];
+
+      if (first < second) return -1 * multiplier;
+      if (first > second) return 1 * multiplier;
+      return 0;
+    });
+  }
+
+  return result.map(withCustomer);
 }
 
 function mockRequest(method, path, body, headers) {
@@ -69,11 +210,9 @@ function mockRequest(method, path, body, headers) {
   const q = new URLSearchParams(qs || "");
   const m = method.toUpperCase();
 
-  const findAcc = number =>
-    MOCK_DB.accounts.find(
-      account => account.accountNumber === number
-    );
+  const findAcc = findAccount;
 
+  // Authentication
   if (m === "POST" && p === "/auth/login") {
     const customer = MOCK_DB.customers.find(
       item => item.email === body.email
@@ -99,8 +238,32 @@ function mockRequest(method, path, body, headers) {
     };
   }
 
+  // Account list and pagination
   if (m === "GET" && p === "/accounts") {
-    return MOCK_DB.accounts.map(withCustomer);
+    const accounts = filterAccounts(MOCK_DB.accounts, q);
+
+    if (q.has("page") || q.has("size")) {
+      const page = Number(q.get("page") || 0);
+      const size = Number(q.get("size") || 20);
+
+      if (
+        !Number.isInteger(page) ||
+        page < 0 ||
+        !Number.isInteger(size) ||
+        size < 1
+      ) {
+        throw new ApiError(
+          "INVALID_PARAM",
+          "Invalid pagination parameters",
+          "page",
+          400
+        );
+      }
+
+      return pageResponse(accounts, page, size);
+    }
+
+    return accounts;
   }
 
   // Create account
@@ -112,16 +275,48 @@ function mockRequest(method, path, body, headers) {
       overdraftLimit
     } = body;
 
-    if (!customer?.id || !customer?.name || !customer?.email) {
+    if (
+      !customer?.id ||
+      !customer?.name ||
+      !customer?.email ||
+      !accountType
+    ) {
       throw new ApiError(
         "VALIDATION_ERROR",
-        "Customer details required",
+        "Customer details and account type are required",
         "customer",
         400
       );
     }
 
-    if (accountType === "SAVINGS" && initialDeposit < 1000) {
+    if (
+      !Number.isFinite(initialDeposit) ||
+      initialDeposit <= 0
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Initial deposit must be positive",
+        "initialDeposit",
+        400
+      );
+    }
+
+    if (
+      accountType !== "SAVINGS" &&
+      accountType !== "CURRENT"
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Invalid account type",
+        "accountType",
+        400
+      );
+    }
+
+    if (
+      accountType === "SAVINGS" &&
+      initialDeposit < 1000
+    ) {
       throw new ApiError(
         "VALIDATION_ERROR",
         "Savings account requires minimum initial deposit of 1000",
@@ -139,14 +334,24 @@ function mockRequest(method, path, body, headers) {
       MOCK_DB.customers.push(cust);
     }
 
+    const nextNumber = Math.max(
+      1000,
+      ...MOCK_DB.accounts.map(account => {
+        const match = account.accountNumber.match(/^ACC(\d+)$/);
+        return match ? Number(match[1]) : 1000;
+      })
+    ) + 1;
+
     const newAcc = {
-      accountNumber: "ACC" + (1000 + MOCK_DB.accounts.length + 1),
+      accountNumber: "ACC" + nextNumber,
       customerId: cust.id,
       accountType,
       balance: initialDeposit,
-      overdraftLimit: accountType === "CURRENT"
-        ? (overdraftLimit || 0)
-        : null,
+      overdraftLimit:
+        accountType === "CURRENT"
+          ? (overdraftLimit || 0)
+          : null,
+      version: 0,
       createdAt: new Date().toISOString()
     };
 
@@ -164,55 +369,131 @@ function mockRequest(method, path, body, headers) {
     return withCustomer(newAcc);
   }
 
+  // Get one account
   if (m === "GET" && /^\/accounts\/[^/]+$/.test(p)) {
-    const number = p.split("/")[2];
+    const number = decodeURIComponent(p.split("/")[2]);
     const account = findAcc(number);
 
-    if (!account) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${number}`,
-        "accountNumber",
-        404
-      );
-    }
+    if (!account) throw accountNotFound(number);
 
     return withCustomer(account);
   }
 
-  if (m === "GET" && /^\/accounts\/[^/]+\/transactions$/.test(p)) {
-    const number = p.split("/")[2];
+  // Patch account
+  if (m === "PATCH" && /^\/accounts\/[^/]+$/.test(p)) {
+    const number = decodeURIComponent(p.split("/")[2]);
+    const account = findAcc(number);
 
-    if (!findAcc(number)) {
+    if (!account) throw accountNotFound(number);
+
+    if (account.accountType !== "CURRENT") {
       throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${number}`,
-        "accountNumber",
-        404
+        "VALIDATION_ERROR",
+        "Only current accounts support overdraft updates",
+        "overdraftLimit",
+        400
       );
     }
 
-    return MOCK_DB.transactions.filter(
-      transaction => transaction.accountNumber === number
+    if (
+      typeof body?.overdraftLimit !== "number" ||
+      !Number.isFinite(body.overdraftLimit) ||
+      body.overdraftLimit < 0
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Overdraft limit must be a non-negative number",
+        "overdraftLimit",
+        400
+      );
+    }
+
+    account.overdraftLimit = body.overdraftLimit;
+    account.version = (account.version || 0) + 1;
+
+    saveMockDb();
+
+    return withCustomer(account);
+  }
+
+  // Delete account
+  if (m === "DELETE" && /^\/accounts\/[^/]+$/.test(p)) {
+    const number = decodeURIComponent(p.split("/")[2]);
+    const account = findAcc(number);
+
+    if (!account) throw accountNotFound(number);
+
+    if (Math.abs(account.balance) > 0.001) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "Account must have zero balance before deletion",
+        "balance",
+        400
+      );
+    }
+
+    const accountIndex = MOCK_DB.accounts.indexOf(account);
+    MOCK_DB.accounts.splice(accountIndex, 1);
+
+    // Mirrors the database foreign-key ON DELETE CASCADE behavior.
+    MOCK_DB.transactions = MOCK_DB.transactions.filter(
+      transaction => transaction.accountNumber !== number
     );
+
+    saveMockDb();
+
+    return {};
+  }
+
+  // Account statement
+  if (
+    m === "GET" &&
+    /^\/accounts\/[^/]+\/transactions$/.test(p)
+  ) {
+    const number = decodeURIComponent(p.split("/")[2]);
+
+    if (!findAcc(number)) throw accountNotFound(number);
+
+    const transactions = MOCK_DB.transactions
+      .filter(transaction => transaction.accountNumber === number)
+      .sort((a, b) => {
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+
+    if (q.has("page") || q.has("size")) {
+      const page = Number(q.get("page") || 0);
+      const size = Number(q.get("size") || 20);
+
+      if (
+        !Number.isInteger(page) ||
+        page < 0 ||
+        !Number.isInteger(size) ||
+        size < 1
+      ) {
+        throw new ApiError(
+          "INVALID_PARAM",
+          "Invalid pagination parameters",
+          "page",
+          400
+        );
+      }
+
+      return pageResponse(transactions, page, size);
+    }
+
+    return transactions;
   }
 
   // Deposit
   if (m === "POST" && p === "/transactions/deposit") {
     const account = findAcc(body.accountNumber);
 
-    if (!account) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${body.accountNumber}`,
-        "accountNumber",
-        404
-      );
-    }
+    if (!account) throw accountNotFound(body.accountNumber);
 
     validateAmount(body.amount);
 
     account.balance += body.amount;
+    account.version = (account.version || 0) + 1;
 
     const transaction = record(
       account,
@@ -233,20 +514,14 @@ function mockRequest(method, path, body, headers) {
   if (m === "POST" && p === "/transactions/withdraw") {
     const account = findAcc(body.accountNumber);
 
-    if (!account) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${body.accountNumber}`,
-        "accountNumber",
-        404
-      );
-    }
+    if (!account) throw accountNotFound(body.accountNumber);
 
     validateAmount(body.amount);
 
-    const minimumBalance = account.accountType === "SAVINGS"
-      ? 1000
-      : -(account.overdraftLimit || 0);
+    const minimumBalance =
+      account.accountType === "SAVINGS"
+        ? 1000
+        : -(account.overdraftLimit || 0);
 
     if (account.balance - body.amount < minimumBalance) {
       throw new ApiError(
@@ -260,6 +535,7 @@ function mockRequest(method, path, body, headers) {
     }
 
     account.balance -= body.amount;
+    account.version = (account.version || 0) + 1;
 
     const transaction = record(
       account,
@@ -279,31 +555,28 @@ function mockRequest(method, path, body, headers) {
   // Transfer
   if (m === "POST" && p === "/transactions/transfer") {
     const key = headers && headers["Idempotency-Key"];
+    const requestHash = JSON.stringify(body);
 
     if (key && idempotencyCache.has(key)) {
-      return idempotencyCache.get(key);
+      const cached = idempotencyCache.get(key);
+
+      if (cached.requestHash !== requestHash) {
+        throw new ApiError(
+          "VALIDATION_ERROR",
+          "Idempotency key was already used with a different request",
+          "Idempotency-Key",
+          400
+        );
+      }
+
+      return cached.result;
     }
 
     const from = findAcc(body.fromAccount);
     const to = findAcc(body.toAccount);
 
-    if (!from) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${body.fromAccount}`,
-        "fromAccount",
-        404
-      );
-    }
-
-    if (!to) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${body.toAccount}`,
-        "toAccount",
-        404
-      );
-    }
+    if (!from) throw accountNotFound(body.fromAccount);
+    if (!to) throw accountNotFound(body.toAccount);
 
     if (from.accountNumber === to.accountNumber) {
       throw new ApiError(
@@ -316,9 +589,10 @@ function mockRequest(method, path, body, headers) {
 
     validateAmount(body.amount);
 
-    const minimumBalance = from.accountType === "SAVINGS"
-      ? 1000
-      : -(from.overdraftLimit || 0);
+    const minimumBalance =
+      from.accountType === "SAVINGS"
+        ? 1000
+        : -(from.overdraftLimit || 0);
 
     if (from.balance - body.amount < minimumBalance) {
       throw new ApiError(
@@ -331,6 +605,9 @@ function mockRequest(method, path, body, headers) {
 
     from.balance -= body.amount;
     to.balance += body.amount;
+
+    from.version = (from.version || 0) + 1;
+    to.version = (to.version || 0) + 1;
 
     const txOut = record(
       from,
@@ -356,25 +633,24 @@ function mockRequest(method, path, body, headers) {
     saveMockDb();
 
     if (key) {
-      idempotencyCache.set(key, result);
+      idempotencyCache.set(key, {
+        requestHash,
+        result
+      });
     }
 
     return result;
   }
 
   // Savings interest
-  if (m === "POST" && /^\/accounts\/[^/]+\/interest$/.test(p)) {
-    const number = p.split("/")[2];
+  if (
+    m === "POST" &&
+    /^\/accounts\/[^/]+\/interest$/.test(p)
+  ) {
+    const number = decodeURIComponent(p.split("/")[2]);
     const account = findAcc(number);
 
-    if (!account) {
-      throw new ApiError(
-        "ACCOUNT_NOT_FOUND",
-        `Account not found: ${number}`,
-        "accountNumber",
-        404
-      );
-    }
+    if (!account) throw accountNotFound(number);
 
     if (account.accountType !== "SAVINGS") {
       throw new ApiError(
@@ -387,6 +663,7 @@ function mockRequest(method, path, body, headers) {
 
     const interest = account.balance * 0.04;
     account.balance += interest;
+    account.version = (account.version || 0) + 1;
 
     const transaction = record(
       account,
@@ -406,12 +683,31 @@ function mockRequest(method, path, body, headers) {
 
   // High-value accounts
   if (m === "GET" && p === "/reports/high-value") {
-    const threshold = parseFloat(q.get("threshold") || "0");
+    const threshold = Number(q.get("threshold") || 0);
 
-    return MOCK_DB.accounts
+    if (!Number.isFinite(threshold)) {
+      throw new ApiError(
+        "INVALID_PARAM",
+        "Invalid threshold",
+        "threshold",
+        400
+      );
+    }
+
+    const accounts = MOCK_DB.accounts
       .filter(account => account.balance >= threshold)
       .sort((a, b) => b.balance - a.balance)
       .map(withCustomer);
+
+    if (q.has("page") || q.has("size")) {
+      return pageResponse(
+        accounts,
+        Number(q.get("page") || 0),
+        Number(q.get("size") || 20)
+      );
+    }
+
+    return accounts;
   }
 
   // Totals by account type
@@ -444,11 +740,19 @@ function mockRequest(method, path, body, headers) {
 
   // Top transactions
   if (m === "GET" && p === "/reports/top-transactions") {
-    const count = parseInt(q.get("n") || "5", 10);
+    const transactions = [...MOCK_DB.transactions]
+      .sort((a, b) => b.amount - a.amount);
 
-    return [...MOCK_DB.transactions]
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, count);
+    if (q.has("page") || q.has("size")) {
+      return pageResponse(
+        transactions,
+        Number(q.get("page") || 0),
+        Number(q.get("size") || 20)
+      );
+    }
+
+    const count = parseInt(q.get("n") || "5", 10);
+    return transactions.slice(0, count);
   }
 
   throw new ApiError(
@@ -466,10 +770,12 @@ async function httpRequest(method, path, body, headers) {
     response = await fetch(API_BASE + path, {
       method,
       headers: {
-        "Content-Type": "application/json",
+        ...(body !== undefined ? {
+          "Content-Type": "application/json"
+        } : {}),
         ...(headers || {})
       },
-      body: body ? JSON.stringify(body) : undefined
+      body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch (_) {
     throw new ApiError(
@@ -478,6 +784,11 @@ async function httpRequest(method, path, body, headers) {
       null,
       0
     );
+  }
+
+  // DELETE may return HTTP 204 with no response body.
+  if (response.status === 204) {
+    return null;
   }
 
   let data = {};
@@ -500,10 +811,14 @@ async function httpRequest(method, path, body, headers) {
 
 function request(method, path, body, headers) {
   const debug =
-    API_MODE !== "mock" || localStorage.getItem("API_DEBUG");
+    API_MODE !== "mock" ||
+    Boolean(localStorage.getItem("API_DEBUG"));
 
   if (debug) {
-    console.log(`[api:${API_MODE}] → ${method} ${path}`, body || "");
+    console.log(
+      `[api:${API_MODE}] → ${method} ${path}`,
+      body || ""
+    );
   }
 
   const promise = API_MODE === "mock"
@@ -514,11 +829,26 @@ function request(method, path, body, headers) {
 
   return promise.then(result => {
     if (debug) {
-      console.log(`[api:${API_MODE}] ← ${method} ${path}`, result);
+      console.log(
+        `[api:${API_MODE}] ← ${method} ${path}`,
+        result
+      );
     }
 
     return result;
   });
+}
+
+function buildQuery(params) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") {
+      query.set(key, value);
+    }
+  });
+
+  return query.toString();
 }
 
 const api = {
@@ -531,8 +861,32 @@ const api = {
   },
 
   accounts: {
-    list: () =>
-      request("GET", "/accounts"),
+    // Legacy method: always returns an array.
+    list: async () =>
+      listItems(await request("GET", "/accounts")),
+
+    // Phase 10 method: returns PageResponse metadata.
+    listPaged: ({
+      page = 0,
+      size = 20,
+      type = "",
+      customerId = "",
+      minBalance = "",
+      search = "",
+      sort = ""
+    } = {}) => {
+      const query = buildQuery({
+        page,
+        size,
+        type,
+        customerId,
+        minBalance,
+        search,
+        sort
+      });
+
+      return request("GET", `/accounts?${query}`);
+    },
 
     get: number =>
       request(
@@ -540,14 +894,40 @@ const api = {
         `/accounts/${encodeURIComponent(number)}`
       ),
 
-    transactions: number =>
-      request(
-        "GET",
-        `/accounts/${encodeURIComponent(number)}/transactions`
+    // Legacy method: always returns an array.
+    transactions: async number =>
+      listItems(
+        await request(
+          "GET",
+          `/accounts/${encodeURIComponent(number)}/transactions`
+        )
       ),
+
+    // Phase 10 method: returns PageResponse metadata.
+    transactionsPaged: (number, page = 0, size = 20) => {
+      const query = buildQuery({ page, size });
+
+      return request(
+        "GET",
+        `/accounts/${encodeURIComponent(number)}/transactions?${query}`
+      );
+    },
 
     create: payload =>
       request("POST", "/accounts", payload),
+
+    patch: (number, payload) =>
+      request(
+        "PATCH",
+        `/accounts/${encodeURIComponent(number)}`,
+        payload
+      ),
+
+    remove: number =>
+      request(
+        "DELETE",
+        `/accounts/${encodeURIComponent(number)}`
+      ),
 
     applyInterest: number =>
       request(
@@ -584,11 +964,29 @@ const api = {
   },
 
   reports: {
-    highValue: threshold =>
-      request(
-        "GET",
-        `/reports/high-value?threshold=${encodeURIComponent(threshold)}`
-      ),
+    // Legacy method: returns an array.
+    highValue: async (threshold, page = 0, size = 20) => {
+      const query = buildQuery({
+        threshold,
+        page,
+        size
+      });
+
+      return listItems(
+        await request("GET", `/reports/high-value?${query}`)
+      );
+    },
+
+    // Phase 10 method: returns PageResponse metadata.
+    highValuePaged: (threshold, page = 0, size = 20) => {
+      const query = buildQuery({
+        threshold,
+        page,
+        size
+      });
+
+      return request("GET", `/reports/high-value?${query}`);
+    },
 
     totalsByType: () =>
       request("GET", "/reports/totals-by-type"),
@@ -596,10 +994,20 @@ const api = {
     depositsByType: () =>
       request("GET", "/reports/deposits-by-type"),
 
-    topTransactions: count =>
+    // Legacy method: returns an array.
+    topTransactions: async count =>
+      listItems(
+        await request(
+          "GET",
+          `/reports/top-transactions?n=${count || 5}`
+        )
+      ),
+
+    // Phase 10 method: returns PageResponse metadata.
+    topTransactionsPaged: (page = 0, size = 20) =>
       request(
         "GET",
-        `/reports/top-transactions?n=${count || 5}`
+        `/reports/top-transactions?${buildQuery({ page, size })}`
       )
   }
 };

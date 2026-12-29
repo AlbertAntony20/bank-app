@@ -1,3 +1,4 @@
+
 package com.example.bank.jpa.entity;
 
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "account")
@@ -26,7 +28,6 @@ import jakarta.persistence.Table;
 @DiscriminatorColumn(
         name = "account_type",
         discriminatorType = DiscriminatorType.STRING,
-        columnDefinition = "CHAR",
         length = 20)
 public abstract class AccountEntity {
 
@@ -43,6 +44,10 @@ public abstract class AccountEntity {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @OneToMany(mappedBy = "account", fetch = FetchType.LAZY)
     @OrderBy("id ASC")
@@ -88,6 +93,14 @@ public abstract class AccountEntity {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     public List<TransactionEntity> getTransactions() {
