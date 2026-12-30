@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.bank.jpa.entity.AccountEntity;
+import com.example.bank.security.JwtService;
 import com.example.bank.service.JpaBankingService;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,9 @@ class AccountOptimisticLockHttpIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JwtService jwtService;
+
     @SpyBean
     private JpaBankingService jpaBankingService;
 
@@ -37,6 +41,7 @@ class AccountOptimisticLockHttpIntegrationTest {
             throws Exception {
 
         String accountNumber = "ACC-HTTP-CONFLICT";
+        String adminAuth = "Bearer " + jwtService.issue("admin@bank.local", "ADMIN");
 
         doThrow(new ObjectOptimisticLockingFailureException(
                 AccountEntity.class, accountNumber))
@@ -44,7 +49,8 @@ class AccountOptimisticLockHttpIntegrationTest {
                 .patchAccount(eq(accountNumber), nullable(Double.class));
 
         mockMvc.perform(
-                patch("/api/accounts/{number}", accountNumber)
+                patch("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isConflict())

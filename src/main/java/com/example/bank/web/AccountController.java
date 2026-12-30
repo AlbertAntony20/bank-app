@@ -27,10 +27,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/accounts")
+@RequestMapping("/api/v1/accounts")
 public class AccountController {
 
     private final BankService service;
@@ -50,6 +51,7 @@ public class AccountController {
     // LIST - PAGED AND FILTERED
 
     @GetMapping
+    @PreAuthorize("isAuthenticated()")
     public PageResponse<AccountDto> list(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String customerId,
@@ -90,6 +92,7 @@ public class AccountController {
     // GET ONE ACCOUNT
 
     @GetMapping("/{number}")
+    @PreAuthorize("isAuthenticated()")
     public AccountDto get(@PathVariable String number)
             throws AccountNotFoundException {
 
@@ -104,6 +107,7 @@ public class AccountController {
     // PAGED ACCOUNT STATEMENT
 
     @GetMapping("/{number}/transactions")
+    @PreAuthorize("isAuthenticated()")
     public PageResponse<TransactionDto> transactions(
             @PathVariable String number,
             @RequestParam(defaultValue = "0") int page,
@@ -141,6 +145,7 @@ public class AccountController {
     // CREATE ACCOUNT
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public ResponseEntity<AccountDto> open(
             @Valid @RequestBody OpenAccountRequest request)
             throws AccountNotFoundException {
@@ -171,6 +176,7 @@ public class AccountController {
     // PATCH ACCOUNT
 
     @PatchMapping("/{number}")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public AccountDto patch(
             @PathVariable String number,
             @RequestBody PatchAccountRequest request)
@@ -190,6 +196,7 @@ public class AccountController {
     // DELETE ACCOUNT
 
     @DeleteMapping("/{number}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable String number)
             throws AccountNotFoundException {
 
@@ -206,6 +213,7 @@ public class AccountController {
     // APPLY INTEREST
 
     @PostMapping("/{number}/interest")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public AccountDto applyInterest(@PathVariable String number)
             throws AccountNotFoundException {
 

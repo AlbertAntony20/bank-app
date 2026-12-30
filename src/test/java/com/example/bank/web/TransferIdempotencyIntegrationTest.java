@@ -11,6 +11,7 @@ import com.example.bank.jpa.entity.UserEntity;
 import com.example.bank.jpa.entity.UserRole;
 import com.example.bank.jpa.repository.UserJpaRepository;
 import com.example.bank.jpa.repository.TransactionJpaRepository;
+import com.example.bank.security.JwtService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,12 +38,17 @@ class TransferIdempotencyIntegrationTest {
     @Autowired
     private TransactionJpaRepository transactionRepository;
 
+    @Autowired
+    private JwtService jwtService;
+
+    private String adminAuth;
     private String customerId;
     private String fromAccount;
     private String toAccount;
 
     @BeforeEach
     void setUp() throws Exception {
+        adminAuth = "Bearer " + jwtService.issue("admin@bank.local", "ADMIN");
 
         String uniqueId = UUID.randomUUID()
                 .toString()
@@ -95,11 +101,13 @@ class TransferIdempotencyIntegrationTest {
                 first.getResponse().getContentAsString(),
                 second.getResponse().getContentAsString());
 
-        mockMvc.perform(get("/api/accounts/{number}", fromAccount))
+        mockMvc.perform(get("/api/v1/accounts/{number}", fromAccount)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1500.00));
 
-        mockMvc.perform(get("/api/accounts/{number}", toAccount))
+        mockMvc.perform(get("/api/v1/accounts/{number}", toAccount)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1500.00));
     }
@@ -115,14 +123,16 @@ class TransferIdempotencyIntegrationTest {
                 .getContentAsString();
 
         mockMvc.perform(
-                post("/api/transactions/transfer")
+                post("/api/v1/transactions/transfer")
+                        .header("Authorization", adminAuth)
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(transferRequest(400.00)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
-        mockMvc.perform(get("/api/accounts/{number}", fromAccount))
+        mockMvc.perform(get("/api/v1/accounts/{number}", fromAccount)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1700.00));
     }
@@ -132,12 +142,14 @@ class TransferIdempotencyIntegrationTest {
             throws Exception {
 
         mockMvc.perform(
-                post("/api/transactions/transfer")
+                post("/api/v1/transactions/transfer")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(transferRequest(200.00)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/accounts/{number}", fromAccount))
+        mockMvc.perform(get("/api/v1/accounts/{number}", fromAccount)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1800.00));
     }
@@ -146,7 +158,8 @@ class TransferIdempotencyIntegrationTest {
             throws Exception {
 
         return mockMvc.perform(
-                post("/api/transactions/transfer")
+                post("/api/v1/transactions/transfer")
+                        .header("Authorization", adminAuth)
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(transferRequest(amount)))
@@ -175,7 +188,8 @@ class TransferIdempotencyIntegrationTest {
                 initialDeposit);
 
         MvcResult result = mockMvc.perform(
-                post("/api/accounts")
+                post("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isCreated())

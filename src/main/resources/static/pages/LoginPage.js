@@ -1,9 +1,8 @@
 
 /*
- * Phase 7 — Login Page
+ * Phase 11 — Login Page
  *
- * Uses the Phase 6 mock API and form utilities.
- * Real authentication and JWT handling are deferred to Phase 11.
+ * Authenticates against /api/v1/auth/login with server-authoritative role.
  */
 
 import api from "../api/bankApi.js";
@@ -41,16 +40,7 @@ export function LoginPage({ outlet, query, router }) {
               placeholder="Enter your password"
               autocomplete="current-password"
             />
-            <span class="hint">Demo: alice@mail.com / alice123</span>
-          </div>
-
-          <div class="field">
-            <label for="role">Session role (Milestone 1 switcher)</label>
-            <select id="role">
-              <option value="CUSTOMER">CUSTOMER</option>
-              <option value="TELLER">TELLER</option>
-              <option value="ADMIN">ADMIN</option>
-            </select>
+            <span class="hint">admin@bank.local / admin123 · teller@bank.local / teller123 · alice@mail.com / alice123</span>
           </div>
 
           <div
@@ -71,7 +61,6 @@ export function LoginPage({ outlet, query, router }) {
   const form = outlet.querySelector("#login-form");
   const email = outlet.querySelector("#email");
   const pass = outlet.querySelector("#password");
-  const role = outlet.querySelector("#role");
   const banner = outlet.querySelector("#form-error");
   const submit = form.querySelector("button[type=submit]");
 
@@ -116,8 +105,6 @@ export function LoginPage({ outlet, query, router }) {
         email.value,
         pass.value
       );
-
-      response.customer.role = role.value;
 
       sessionStore.set({
         token: response.token,

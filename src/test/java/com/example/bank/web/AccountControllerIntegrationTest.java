@@ -17,6 +17,7 @@ import com.example.bank.jpa.entity.UserEntity;
 import com.example.bank.jpa.entity.UserRole;
 import com.example.bank.jpa.repository.AccountJpaRepository;
 import com.example.bank.jpa.repository.UserJpaRepository;
+import com.example.bank.security.JwtService;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,10 +51,16 @@ class AccountControllerIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private JwtService jwtService;
+
     private String customerId;
+    private String adminAuth;
 
     @BeforeEach
     void setUp() {
+        adminAuth = "Bearer " + jwtService.issue("admin@bank.local", "ADMIN");
+
         String uniqueId = UUID.randomUUID()
                 .toString()
                 .replace("-", "")
@@ -79,7 +86,8 @@ class AccountControllerIntegrationTest {
         String accountNumber = createAccount("SAVINGS", 1500.00);
 
         mockMvc.perform(
-                get("/api/accounts/{number}", accountNumber))
+                get("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accountNumber").value(accountNumber))
                 .andExpect(jsonPath("$.customerId").value(customerId))
@@ -95,7 +103,8 @@ class AccountControllerIntegrationTest {
         createAccount("SAVINGS", 2000.00);
 
         mockMvc.perform(
-                get("/api/accounts")
+                get("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .param("customerId", customerId)
                         .param("page", "0")
                         .param("size", "5"))
@@ -112,7 +121,8 @@ class AccountControllerIntegrationTest {
     void shouldRejectAccountCreationWithZeroDeposit() throws Exception {
 
         mockMvc.perform(
-                post("/api/accounts")
+                post("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(accountRequest("SAVINGS", 0.00)))
                 .andExpect(status().isBadRequest())
@@ -125,7 +135,8 @@ class AccountControllerIntegrationTest {
     void shouldReturnNotFoundForUnknownAccount() throws Exception {
 
         mockMvc.perform(
-                get("/api/accounts/UNKNOWN"))
+                get("/api/v1/accounts/UNKNOWN")
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_FOUND"));
     }
@@ -136,7 +147,8 @@ class AccountControllerIntegrationTest {
     void shouldRejectInvalidPageParameter() throws Exception {
 
         mockMvc.perform(
-                get("/api/accounts")
+                get("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .param("page", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
@@ -156,7 +168,8 @@ class AccountControllerIntegrationTest {
                 """;
 
         mockMvc.perform(
-                patch("/api/accounts/{number}", accountNumber)
+                patch("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(patchBody))
                 .andExpect(status().isOk())
@@ -179,7 +192,8 @@ class AccountControllerIntegrationTest {
                 """;
 
         mockMvc.perform(
-                patch("/api/accounts/{number}", accountNumber)
+                patch("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(patchBody))
                 .andExpect(status().isBadRequest())
@@ -194,12 +208,14 @@ class AccountControllerIntegrationTest {
         String accountNumber = createAccount("CURRENT", 1500.00);
 
         mockMvc.perform(
-                delete("/api/accounts/{number}", accountNumber))
+                delete("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
         mockMvc.perform(
-                get("/api/accounts/{number}", accountNumber))
+                get("/api/v1/accounts/{number}", accountNumber)
+                        .header("Authorization", adminAuth))
                 .andExpect(status().isOk());
     }
 
@@ -226,7 +242,8 @@ class AccountControllerIntegrationTest {
                 """.formatted(unknownCustomerId);
 
         mockMvc.perform(
-                post("/api/accounts")
+                post("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isBadRequest())
@@ -270,7 +287,8 @@ class AccountControllerIntegrationTest {
             double initialDeposit) throws Exception {
 
         MvcResult result = mockMvc.perform(
-                post("/api/accounts")
+                post("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(accountRequest(accountType, initialDeposit)))
                 .andExpect(status().isCreated())

@@ -1,20 +1,29 @@
-
 import MOCK_DB, { saveMockDb } from "../js/fixtures.js";
+import { sessionStore } from "../auth/sessionStore.js";
 
 const API_MODE =
   new URLSearchParams(location.search).get("mode") ||
   localStorage.getItem("API_MODE") ||
-  "mock";
+  "live";
 
-const API_BASE = "/api";
+const API_BASE = "/api/v1";
 const idempotencyCache = new Map();
 
 /**
- * Supports legacy arrays and paginated PageResponse objects.
+ * Supports raw arrays, paginated PageResponse objects,
+ * and legacy responses containing a value array.
  */
 function listItems(data) {
   if (Array.isArray(data)) return data;
-  if (data && Array.isArray(data.content)) return data.content;
+
+  if (data && Array.isArray(data.content)) {
+    return data.content;
+  }
+
+  if (data && Array.isArray(data.value)) {
+    return data.value;
+  }
+
   return [];
 }
 
@@ -764,17 +773,21 @@ function mockRequest(method, path, body, headers) {
 }
 
 async function httpRequest(method, path, body, headers) {
+  const token = sessionStore.getToken();
+  const h = {
+    ...(body !== undefined ? {
+      "Content-Type": "application/json"
+    } : {}),
+    ...(token ? { "Authorization": "Bearer " + token } : {}),
+    ...(headers || {})
+  };
+
   let response;
 
   try {
     response = await fetch(API_BASE + path, {
       method,
-      headers: {
-        ...(body !== undefined ? {
-          "Content-Type": "application/json"
-        } : {}),
-        ...(headers || {})
-      },
+      headers: h,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch (_) {
@@ -796,6 +809,16 @@ async function httpRequest(method, path, body, headers) {
   try {
     data = await response.json();
   } catch (_) {}
+
+  if (response.status === 401) {
+    sessionStore.clear();
+    throw new ApiError(
+      "UNAUTHORIZED",
+      "Please sign in again",
+      null,
+      401
+    );
+  }
 
   if (!response.ok) {
     throw new ApiError(

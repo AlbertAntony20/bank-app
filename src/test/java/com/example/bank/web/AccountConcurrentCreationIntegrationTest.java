@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import com.example.bank.jpa.entity.UserEntity;
 import com.example.bank.jpa.entity.UserRole;
 import com.example.bank.jpa.repository.UserJpaRepository;
+import com.example.bank.security.JwtService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -48,10 +49,15 @@ class AccountConcurrentCreationIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private JwtService jwtService;
+
     private String customerId;
+    private String adminAuth;
 
     @BeforeEach
     void setUp() {
+        adminAuth = "Bearer " + jwtService.issue("admin@bank.local", "ADMIN");
 
         String uniqueId = UUID.randomUUID()
                 .toString()
@@ -99,7 +105,8 @@ class AccountConcurrentCreationIntegrationTest {
                     }
 
                     MvcResult result = mockMvc.perform(
-                            post("/api/accounts")
+                            post("/api/v1/accounts")
+                                    .header("Authorization", adminAuth)
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(accountRequest()))
                             .andReturn();
@@ -138,7 +145,8 @@ class AccountConcurrentCreationIntegrationTest {
 
             // Verify all accounts were persisted and are retrievable.
             MvcResult listResult = mockMvc.perform(
-                    get("/api/accounts")
+                    get("/api/v1/accounts")
+                            .header("Authorization", adminAuth)
                             .param("customerId", customerId)
                             .param("page", "0")
                             .param("size", "20"))
