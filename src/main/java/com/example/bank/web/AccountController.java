@@ -59,6 +59,8 @@ public class AccountController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "accountNumber,asc") String sort) {
 
+        validatePagination(page, size);
+
         if (jpa == null) {
             List<AccountDto> all = service.getAllAccounts()
                     .stream()
@@ -71,8 +73,8 @@ public class AccountController {
         }
 
         Pageable pageable = PageRequest.of(
-                Math.max(0, page),
-                Math.min(Math.max(1, size), 100),
+                page,
+                size,
                 parseSort(sort));
 
         Page<AccountEntity> result = jpa.findAccountsPaged(
@@ -108,6 +110,8 @@ public class AccountController {
             @RequestParam(defaultValue = "20") int size)
             throws AccountNotFoundException {
 
+        validatePagination(page, size);
+
         if (jpa == null) {
             List<com.example.bank.Transaction> transactions =
                     service.getStatement(number);
@@ -124,8 +128,8 @@ public class AccountController {
         }
 
         Pageable pageable = PageRequest.of(
-                Math.max(0, page),
-                Math.min(Math.max(1, size), 100),
+                page,
+                size,
                 Sort.by(Sort.Direction.ASC, "id"));
 
         Page<TransactionEntity> result =
@@ -208,6 +212,21 @@ public class AccountController {
         service.applyInterest(number);
 
         return AccountDto.from(service.getAccount(number));
+    }
+
+    // PAGINATION VALIDATION
+
+    private static void validatePagination(int page, int size) {
+
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page number cannot be negative");
+        }
+
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 100");
+        }
     }
 
     // SORT PARSER
