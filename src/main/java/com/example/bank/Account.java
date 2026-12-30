@@ -4,10 +4,12 @@ package com.example.bank;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public abstract class Account {
 
-    private static int counter = 1000;
+    private static final AtomicInteger counter =
+            new AtomicInteger(1000);
 
     private final String accountNumber;
     protected double balance;
@@ -16,7 +18,7 @@ public abstract class Account {
 
     // Phase 1 constructor
     protected Account(Customer customer, double initialDeposit) {
-        this.accountNumber = "ACC" + (++counter);
+        this.accountNumber = "ACC" + counter.incrementAndGet();
         this.customer = customer;
         this.balance = initialDeposit;
 
@@ -76,10 +78,7 @@ public abstract class Account {
 
         try {
             int number = Integer.parseInt(accountNumber.substring(3));
-
-            if (number > counter) {
-                counter = number;
-            }
+            counter.accumulateAndGet(number, Math::max);
         } catch (NumberFormatException ignored) {
         }
     }
