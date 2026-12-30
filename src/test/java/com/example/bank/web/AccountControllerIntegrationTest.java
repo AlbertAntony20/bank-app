@@ -1,6 +1,7 @@
 
 package com.example.bank.web;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -8,10 +9,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
+import com.example.bank.jpa.entity.CurrentAccountEntity;
 import com.example.bank.jpa.entity.UserEntity;
 import com.example.bank.jpa.entity.UserRole;
+import com.example.bank.jpa.repository.AccountJpaRepository;
 import com.example.bank.jpa.repository.UserJpaRepository;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -38,6 +43,9 @@ class AccountControllerIntegrationTest {
 
     @Autowired
     private UserJpaRepository userRepository;
+
+    @Autowired
+    private AccountJpaRepository accountRepository;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -223,6 +231,36 @@ class AccountControllerIntegrationTest {
                         .content(requestBody))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    // TEST 10: Reject an update using a stale account version.
+
+    @Test
+    void shouldRejectUpdateWhenAccountWasModifiedConcurrently() throws Exception {
+
+        String accountNumber = createAccount("CURRENT", 1500.00);
+
+        CurrentAccountEntity firstSnapshot =
+                (CurrentAccountEntity) accountRepository
+                        .findById(accountNumber)
+                        .orElseThrow();
+
+        CurrentAccountEntity staleSnapshot =
+                (CurrentAccountEntity) accountRepository
+                        .findById(accountNumber)
+                        .orElseThrow();
+
+        firstSnapshot.setOverdraftLimit(
+                BigDecimal.valueOf(6000.00));
+
+        accountRepository.saveAndFlush(firstSnapshot);
+
+        staleSnapshot.setOverdraftLimit(
+                BigDecimal.valueOf(7000.00));
+
+        assertThrows(
+                ObjectOptimisticLockingFailureException.class,
+                () -> accountRepository.saveAndFlush(staleSnapshot));
     }
 
     // HELPER: Create an account and return its account number.
