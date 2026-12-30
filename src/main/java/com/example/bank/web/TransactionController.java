@@ -19,6 +19,7 @@ import com.example.bank.web.dto.WithdrawRequest;
 
 import jakarta.validation.Valid;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/transactions")
+@RequestMapping("/api/v1/transactions")
 public class TransactionController {
 
     private final BankService bankService;
@@ -41,6 +42,7 @@ public class TransactionController {
     }
 
     @PostMapping("/deposit")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public TransactionResult deposit(
             @Valid @RequestBody DepositRequest request)
             throws AccountNotFoundException {
@@ -63,6 +65,7 @@ public class TransactionController {
     }
 
     @PostMapping("/withdraw")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public TransactionResult withdraw(
             @Valid @RequestBody WithdrawRequest request)
             throws AccountNotFoundException, InsufficientFundsException {
@@ -85,6 +88,7 @@ public class TransactionController {
     }
 
     @PostMapping("/transfer")
+    @PreAuthorize("isAuthenticated()")
     public TransferResult transfer(
             @Valid @RequestBody TransferRequest request,
             @RequestHeader(

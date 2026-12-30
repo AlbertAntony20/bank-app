@@ -15,13 +15,14 @@ import com.example.bank.web.dto.TransactionDto;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/reports")
+@RequestMapping("/api/v1/reports")
 public class ReportController {
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -61,6 +62,7 @@ public class ReportController {
     }
 
     @GetMapping("/high-value")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public PageResponse<AccountDto> getHighValueAccounts(
             @RequestParam(defaultValue = "0") double threshold,
             @RequestParam(defaultValue = "0") int page,
@@ -79,6 +81,7 @@ public class ReportController {
     }
 
     @GetMapping("/totals-by-type")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public Map<String, Double> getTotalsByType() {
 
         return bankService.getTotalBalanceByAccountType().entrySet().stream()
@@ -88,6 +91,7 @@ public class ReportController {
     }
 
     @GetMapping("/deposits-by-type")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public Map<String, Double> getDepositsByType() {
 
         return bankService.getTotalDepositsByAccountType().entrySet().stream()
@@ -97,6 +101,7 @@ public class ReportController {
     }
 
     @GetMapping("/top-transactions")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public Object getTopTransactions(
             @RequestParam(required = false) Integer n,
             @RequestParam(defaultValue = "0") int page,
@@ -126,6 +131,7 @@ public class ReportController {
     }
 
     @GetMapping("/top-customers")
+    @PreAuthorize("hasAnyRole('ADMIN','TELLER')")
     public List<String> getTopCustomers(
             @RequestParam(defaultValue = "5") int n) {
 

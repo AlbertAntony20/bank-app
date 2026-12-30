@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.example.bank.jpa.entity.UserEntity;
 import com.example.bank.jpa.entity.UserRole;
 import com.example.bank.jpa.repository.UserJpaRepository;
+import com.example.bank.security.JwtService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,12 +35,17 @@ class ReportControllerIntegrationTest {
     @Autowired
     private UserJpaRepository userRepository;
 
+    @Autowired
+    private JwtService jwtService;
+
+    private String adminAuth;
     private String customerId;
     private String firstAccount;
     private String secondAccount;
 
     @BeforeEach
     void setUp() throws Exception {
+        adminAuth = "Bearer " + jwtService.issue("admin@bank.local", "ADMIN");
 
         String uniqueId = UUID.randomUUID()
                 .toString()
@@ -67,7 +73,8 @@ class ReportControllerIntegrationTest {
     void shouldReturnPagedHighValueAccounts() throws Exception {
 
         mockMvc.perform(
-                get("/api/reports/high-value")
+                get("/api/v1/reports/high-value")
+                        .header("Authorization", adminAuth)
                         .param("threshold", "3000")
                         .param("page", "0")
                         .param("size", "5"))
@@ -84,7 +91,8 @@ class ReportControllerIntegrationTest {
     void shouldReturnPagedTopTransactions() throws Exception {
 
         mockMvc.perform(
-                get("/api/reports/top-transactions")
+                get("/api/v1/reports/top-transactions")
+                        .header("Authorization", adminAuth)
                         .param("page", "0")
                         .param("size", "2"))
                 .andExpect(status().isOk())
@@ -99,7 +107,8 @@ class ReportControllerIntegrationTest {
     void shouldPreserveLegacyTopTransactionsResponse() throws Exception {
 
         mockMvc.perform(
-                get("/api/reports/top-transactions")
+                get("/api/v1/reports/top-transactions")
+                        .header("Authorization", adminAuth)
                         .param("n", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
@@ -110,7 +119,8 @@ class ReportControllerIntegrationTest {
     void shouldRejectInvalidReportPageParameter() throws Exception {
 
         mockMvc.perform(
-                get("/api/reports/high-value")
+                get("/api/v1/reports/high-value")
+                        .header("Authorization", adminAuth)
                         .param("page", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
@@ -137,7 +147,8 @@ class ReportControllerIntegrationTest {
                 initialDeposit);
 
         MvcResult result = mockMvc.perform(
-                post("/api/accounts")
+                post("/api/v1/accounts")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isCreated())
@@ -160,7 +171,8 @@ class ReportControllerIntegrationTest {
                 """.formatted(accountNumber, amount);
 
         mockMvc.perform(
-                post("/api/transactions/deposit")
+                post("/api/v1/transactions/deposit")
+                        .header("Authorization", adminAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isOk());
